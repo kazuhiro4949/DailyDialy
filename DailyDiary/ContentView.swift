@@ -8,14 +8,50 @@
 import SwiftUI
 
 struct ContentView: View {
+    @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            Text("Sidebar")
+                .toolbar(removing: .sidebarToggle)
+        } content: {
+            Text("Calendar")
+                .navigationTitle("Calendar")
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            toggleSidebar()
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                        }
+                    }
+                }
+        } detail: {
+            Text("Editor")
+                .navigationTitle("Editor")
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            toggleCalendar()
+                        } label: {
+                            Image(systemName: "calendar")
+                        }
+                    }
+                }
         }
-        .padding()
+        .onAppear {
+            columnVisibility = .detailOnly
+        }
+    }
+
+    private func toggleCalendar() {
+        columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+    }
+
+    private func toggleSidebar() {
+        columnVisibility = (columnVisibility == .all) ? .doubleColumn : .all
     }
 }
 
