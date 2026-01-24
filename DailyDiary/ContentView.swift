@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
     @State private var showSpacePicker = false
     @StateObject private var spaceManager = SpaceManager()
+    @State private var todayFiles: [URL] = []
+    @State private var todayFileStatus: String = "Not created"
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -40,18 +42,36 @@ struct ContentView: View {
                 }
             }
         } content: {
-            Text("Calendar")
-                .navigationTitle("Calendar")
-                .toolbar(removing: .sidebarToggle)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            toggleSidebar()
-                        } label: {
-                            Image(systemName: "sidebar.left")
-                        }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Today")
+                        .font(.headline)
+                    Spacer()
+                    Button("Create") {
+                        createTodayFile()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(spaceManager.spaceURL == nil)
+                }
+                Text(todayFileStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                List(todayFiles, id: \.self) { fileURL in
+                    Text(fileURL.lastPathComponent)
+                }
+            }
+            .padding(.vertical, 8)
+            .navigationTitle("Calendar")
+            .toolbar(removing: .sidebarToggle)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        toggleSidebar()
+                    } label: {
+                        Image(systemName: "sidebar.left")
                     }
                 }
+            }
         } detail: {
             Text("Editor")
                 .navigationTitle("Editor")
@@ -70,7 +90,12 @@ struct ContentView: View {
             columnVisibility = .detailOnly
             if spaceManager.spaceURL == nil {
                 showSpacePicker = true
+            } else {
+                refreshTodayFiles(createIfMissing: true)
             }
+        }
+        .onChange(of: spaceManager.spaceURL) { _, _ in
+            refreshTodayFiles(createIfMissing: true)
         }
         .alert("Confirm", isPresented: Binding(
             get: { spaceManager.confirmMessage != nil },
@@ -118,6 +143,29 @@ struct ContentView: View {
 
     private func toggleSidebar() {
         columnVisibility = (columnVisibility == .all) ? .doubleColumn : .all
+    }
+
+    private func refreshTodayFiles(createIfMissing: Bool) {
+        guard let spaceURL = spaceManager.spaceURL else {
+            todayFiles = []
+            todayFileStatus = "Space not selected"
+            return
+        }
+        if createIfMissing {
+            if let createdURL = DiaryFileManager.createNextDiaryFile(for: Date(), in: spaceURL) {
+                todayFileStatus = "Created: \(createdURL.lastPathComponent)"
+            } else {
+                todayFileStatus = "Failed to create"
+            }
+        }
+        todayFiles = DiaryFileManager.listDiaryFiles(for: Date(), in: spaceURL)
+        if todayFiles.isEmpty {
+            todayFileStatus = "No files"
+        }
+    }
+
+    private func createTodayFile() {
+        refreshTodayFiles(createIfMissing: true)
     }
 }
 
