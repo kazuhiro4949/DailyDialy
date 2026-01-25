@@ -13,10 +13,10 @@ struct ContentView: View {
     @StateObject private var spaceManager = SpaceManager()
     @State private var selectedDate = Date()
     @State private var selectedFiles: [URL] = []
-    @State private var selectedFileStatus: String = "Not created"
+    @State private var selectedFileStatus: String = "未作成"
     @State private var selectedFileURL: URL?
     @State private var editorText: String = ""
-    @State private var editorStatus: String = "No file selected"
+    @State private var editorStatus: String = "ファイル未選択"
     private let calendarHeight: CGFloat = 320
 
     var body: some View {
@@ -29,7 +29,7 @@ struct ContentView: View {
                     .disabled(selectedFileURL == nil)
             }
             .padding(.vertical, 8)
-            .navigationTitle("Editor")
+            .navigationTitle("エディタ")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -69,14 +69,14 @@ struct ContentView: View {
                 )
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") {
+                        Button("完了") {
                             showNavigator = false
                         }
                     }
                 }
             }
         }
-        .alert("Confirm", isPresented: Binding(
+        .alert("確認", isPresented: Binding(
             get: { spaceManager.confirmMessage != nil },
             set: { isPresented in
                 if !isPresented {
@@ -93,7 +93,7 @@ struct ContentView: View {
         } message: {
             Text(spaceManager.confirmMessage ?? "")
         }
-        .alert("Space selection", isPresented: Binding(
+        .alert("保存先", isPresented: Binding(
             get: { spaceManager.alertMessage != nil },
             set: { isPresented in
                 if !isPresented {
@@ -110,21 +110,21 @@ struct ContentView: View {
     private func refreshFiles(for date: Date, createIfMissing: Bool) {
         guard let spaceURL = spaceManager.spaceURL else {
             selectedFiles = []
-            selectedFileStatus = "Space not selected"
+            selectedFileStatus = "保存先未選択"
             selectedFileURL = nil
             return
         }
         if createIfMissing {
             if let createdURL = DiaryFileManager.createNextDiaryFile(for: date, in: spaceURL) {
-                selectedFileStatus = "Created: \(createdURL.lastPathComponent)"
+                selectedFileStatus = "作成: \(createdURL.lastPathComponent)"
                 selectedFileURL = createdURL
             } else {
-                selectedFileStatus = "Failed to create"
+                selectedFileStatus = "作成失敗"
             }
         }
         selectedFiles = DiaryFileManager.listDiaryFiles(for: date, in: spaceURL)
         if selectedFiles.isEmpty {
-            selectedFileStatus = "No files"
+            selectedFileStatus = "ファイルなし"
             selectedFileURL = nil
         } else if selectedFileURL == nil || !selectedFiles.contains(selectedFileURL!) {
             selectedFileURL = selectedFiles.first
@@ -143,7 +143,7 @@ struct ContentView: View {
     private func loadSelectedFile() {
         guard let selectedFileURL else {
             editorText = ""
-            editorStatus = "No file selected"
+            editorStatus = "ファイル未選択"
             return
         }
         editorStatus = selectedFileURL.lastPathComponent
@@ -175,7 +175,7 @@ struct ContentView: View {
             try editorText.write(to: selectedFileURL, atomically: true, encoding: .utf8)
             editorStatus = selectedFileURL.lastPathComponent
         } catch {
-            editorStatus = "Save failed"
+            editorStatus = "保存に失敗しました"
         }
     }
 }
@@ -192,30 +192,36 @@ private struct CalendarScreen: View {
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter
+    }()
 
     var body: some View {
         List {
-            Section("Calendar") {
+            Section("カレンダー") {
                 CalendarView(selectedDate: $selectedDate, maxDate: Date()) { date in
                     onSelectDate(date)
                 }
                 .frame(height: calendarHeight)
             }
-            Section("Space") {
+            Section("スペース") {
                 Button {
                     onSelectFolder()
                 } label: {
                     HStack {
                         Image(systemName: "folder")
-                        Text(spaceURL?.deletingLastPathComponent().lastPathComponent ?? "Space not selected")
+                        Text(spaceURL?.deletingLastPathComponent().lastPathComponent ?? "スペース未選択")
                     }
                 }
             }
-            Section("Files") {
+            Section("ファイル") {
                 HStack {
-                    Text("Selected Date")
+                    Text(Self.dateFormatter.string(from: selectedDate))
                     Spacer()
-                    Button("Create") {
+                    Button("作成") {
                         onCreate()
                     }
                     .disabled(spaceURL == nil)
