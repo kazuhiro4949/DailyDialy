@@ -6,13 +6,19 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @State private var showSpacePicker = false
     @State private var showNavigator = false
+    @State private var showEditorSettings = false
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
     private let calendarHeight: CGFloat = 320
+    @State private var editorFontSize: Double = 24
+    @State private var editorLineSpacing: Double = 4
+    @State private var editorTextColor: Color = .primary
+    @State private var editorBackgroundColor: Color = .clear
 
     init() {
         _diaryState = StateObject(wrappedValue: DiaryState())
@@ -20,15 +26,22 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(diaryState.editorStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $diaryState.editorText)
-                    .disabled(diaryState.selectedFileURL == nil)
+            ZStack {
+                editorBackgroundColor
+                    .ignoresSafeArea()
+                    .foregroundStyle(editorTextColor)
+                VStack(alignment: .leading, spacing: 8) {
+                    EditorTextView(
+                        text: $diaryState.editorText,
+                        fontSize: editorFontSize,
+                        lineSpacing: editorLineSpacing,
+                        textColor: editorTextColor,
+                        isEditable: diaryState.selectedFileURL != nil
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .padding(.vertical, 8)
             }
-            .padding(.vertical, 8)
-            .navigationTitle("エディタ")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -37,13 +50,32 @@ struct ContentView: View {
                         Image(systemName: "calendar")
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showEditorSettings = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                }
             }
+        }
+        .sheet(isPresented: $showEditorSettings) {
+            EditorSettingsView(
+                fontSize: $editorFontSize,
+                lineSpacing: $editorLineSpacing,
+                textColor: $editorTextColor,
+                backgroundColor: $editorBackgroundColor
+            )
         }
         .onAppear {
             diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
+            applyNavigationTitleColor()
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
             diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
+        }
+        .onChange(of: editorTextColor) { _, _ in
+            applyNavigationTitleColor()
         }
         .onChange(of: diaryState.selectedDate) { _, _ in
             diaryState.persistSelectedDate()
@@ -66,7 +98,6 @@ struct ContentView: View {
                     onSelectDate: { date in
                         diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
                     },
-                    onCreate: { diaryState.createSelectedDateFile(in: spaceManager.spaceURL) },
                     onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
                     onSelectFolder: { showSpacePicker = true },
                     showSpacePicker: $showSpacePicker,
@@ -75,6 +106,7 @@ struct ContentView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("完了") {
+                            diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
                             showNavigator = false
                         }
                     }
@@ -110,6 +142,29 @@ struct ContentView: View {
         } message: {
             Text(spaceManager.alertMessage ?? "")
         }
+        .alert("エラー", isPresented: Binding(
+            get: { diaryState.alertMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    diaryState.alertMessage = nil
+                }
+            }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(diaryState.alertMessage ?? "")
+        }
+    }
+
+    private func applyNavigationTitleColor() {
+        let textColor = UIColor(editorTextColor)
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.titleTextAttributes = [.foregroundColor: textColor]
+        appearance.largeTitleTextAttributes = [.foregroundColor: textColor]
+        UINavigationBar.appearance().standardAppearance = appearance
+        UINavigationBar.appearance().scrollEdgeAppearance = appearance
+        UINavigationBar.appearance().compactAppearance = appearance
     }
 }
 
@@ -121,11 +176,16 @@ private struct CalendarScreen: View {
     @Binding var selectedFileURL: URL?
     let calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
-    let onCreate: () -> Void
     let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
+    private static let titleFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter
+    }()
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .long
@@ -158,10 +218,6 @@ private struct CalendarScreen: View {
                     Button("今日へ") {
                         onSelectToday()
                     }
-                    Button("作成") {
-                        onCreate()
-                    }
-                    .disabled(spaceURL == nil)
                 }
                 Text(selectedFileStatus)
                     .font(.caption)
@@ -182,7 +238,7 @@ private struct CalendarScreen: View {
                 }
             }
         }
-        .navigationTitle("Calendar")
+        .navigationTitle(Self.titleFormatter.string(from: selectedDate))
         .fullScreenCover(isPresented: $showSpacePicker) {
             DocumentPickerView(
                 initialDirectory: spaceURL?.deletingLastPathComponent()

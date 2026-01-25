@@ -16,6 +16,7 @@ final class DiaryState: ObservableObject {
     @Published var selectedFileURL: URL?
     @Published var editorText: String = ""
     @Published var editorStatus: String = "ファイル未選択"
+    @Published var alertMessage: String?
 
     private static let selectedDateKey = "SelectedDate"
 
@@ -33,6 +34,7 @@ final class DiaryState: ObservableObject {
             selectedFiles = []
             selectedFileStatus = "保存先未選択"
             selectedFileURL = nil
+            alertMessage = "保存先が選択されていません。"
             return
         }
         if createIfMissing {
@@ -41,6 +43,7 @@ final class DiaryState: ObservableObject {
                 selectedFileURL = createdURL
             } else {
                 selectedFileStatus = "作成失敗"
+                alertMessage = "ファイルの作成に失敗しました。"
             }
         }
         selectedFiles = DiaryFileManager.listDiaryFiles(for: selectedDate, in: spaceURL)
@@ -59,13 +62,13 @@ final class DiaryState: ObservableObject {
     func handleDateSelection(_ date: Date, spaceURL: URL?) {
         selectedDate = date
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
     func selectToday(spaceURL: URL?) {
         selectedDate = Date()
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
     func loadSelectedFile() {
@@ -86,6 +89,7 @@ final class DiaryState: ObservableObject {
             editorText = text
         } else {
             editorText = ""
+            alertMessage = "ファイルの読み込みに失敗しました。"
         }
     }
 
@@ -104,6 +108,7 @@ final class DiaryState: ObservableObject {
             editorStatus = selectedFileURL.lastPathComponent
         } catch {
             editorStatus = "保存に失敗しました"
+            alertMessage = "保存に失敗しました。保存先を確認してください。"
         }
     }
 

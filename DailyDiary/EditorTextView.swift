@@ -1,0 +1,83 @@
+//
+//  EditorTextView.swift
+//  DailyDiary
+//
+//  Created by kazuhiro on 2026/01/25.
+//
+
+import SwiftUI
+import UIKit
+
+struct EditorTextView: UIViewRepresentable {
+    @Binding var text: String
+    let fontSize: Double
+    let lineSpacing: Double
+    let textColor: Color
+    let isEditable: Bool
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = ReadableTextView()
+        textView.backgroundColor = .clear
+        textView.isScrollEnabled = true
+        textView.alwaysBounceVertical = true
+        textView.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 24, right: 16)
+        textView.textContainer.lineFragmentPadding = 0
+        textView.contentInset = .zero
+        textView.scrollIndicatorInsets = textView.textContainerInset
+        textView.delegate = context.coordinator
+        return textView
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        if uiView.text != text {
+            uiView.text = text
+        }
+        uiView.isEditable = isEditable
+        uiView.isSelectable = isEditable
+        uiView.font = UIFont.systemFont(ofSize: fontSize)
+        uiView.textColor = UIColor(textColor)
+
+        let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = lineSpacing
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: fontSize),
+            .foregroundColor: UIColor(textColor),
+            .paragraphStyle: paragraphStyle
+        ]
+        let selectedRange = uiView.selectedRange
+        uiView.textStorage.beginEditing()
+        uiView.textStorage.setAttributes(attributes, range: NSRange(location: 0, length: uiView.textStorage.length))
+        uiView.textStorage.endEditing()
+        uiView.selectedRange = selectedRange
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        @Binding var text: String
+
+        init(text: Binding<String>) {
+            _text = text
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            text = textView.text ?? ""
+        }
+    }
+}
+
+private final class ReadableTextView: UITextView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let readableFrame = readableContentGuide.layoutFrame
+        let horizontalInset = max(16, (bounds.width - readableFrame.width) / 2)
+        let verticalInset = max(16, (bounds.height - readableFrame.height) / 2)
+        let newInsets = UIEdgeInsets(top: verticalInset, left: horizontalInset, bottom: verticalInset, right: horizontalInset)
+        if textContainerInset != newInsets {
+            textContainerInset = newInsets
+            scrollIndicatorInsets = .zero
+        }
+    }
+}
