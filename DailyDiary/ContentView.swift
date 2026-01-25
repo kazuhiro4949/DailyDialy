@@ -9,77 +9,23 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
     @State private var showSpacePicker = false
+    @State private var showNavigator = false
+    @State private var navigatorPath: [NavigatorDestination] = []
     @StateObject private var spaceManager = SpaceManager()
-    @State private var todayFiles: [URL] = []
-    @State private var todayFileStatus: String = "Not created"
+    @State private var selectedDate = Date()
+    @State private var selectedFiles: [URL] = []
+    @State private var selectedFileStatus: String = "Not created"
+    private let calendarHeight: CGFloat = 320
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Space")
-                    .font(.headline)
-                if let spaceURL = spaceManager.spaceURL {
-                    Text(spaceURL.lastPathComponent)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Space not selected")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Sidebar")
-            .toolbar(removing: .sidebarToggle)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showSpacePicker = true
-                    } label: {
-                        Image(systemName: "folder")
-                    }
-                }
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Today")
-                        .font(.headline)
-                    Spacer()
-                    Button("Create") {
-                        createTodayFile()
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(spaceManager.spaceURL == nil)
-                }
-                Text(todayFileStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                List(todayFiles, id: \.self) { fileURL in
-                    Text(fileURL.lastPathComponent)
-                }
-            }
-            .padding(.vertical, 8)
-            .navigationTitle("Calendar")
-            .toolbar(removing: .sidebarToggle)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        toggleSidebar()
-                    } label: {
-                        Image(systemName: "sidebar.left")
-                    }
-                }
-            }
-        } detail: {
+        NavigationStack {
             Text("Editor")
                 .navigationTitle("Editor")
-                .toolbar(removing: .sidebarToggle)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
-                            toggleCalendar()
+                            showNavigator = true
                         } label: {
                             Image(systemName: "calendar")
                         }
@@ -87,15 +33,46 @@ struct ContentView: View {
                 }
         }
         .onAppear {
-            columnVisibility = .detailOnly
             if spaceManager.spaceURL == nil {
                 showSpacePicker = true
             } else {
-                refreshTodayFiles(createIfMissing: true)
+                refreshFiles(for: selectedDate, createIfMissing: true)
             }
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
-            refreshTodayFiles(createIfMissing: true)
+            refreshFiles(for: selectedDate, createIfMissing: true)
+        }
+        .sheet(isPresented: $showNavigator) {
+            NavigationStack(path: $navigatorPath) {
+                SpaceListScreen(
+                    spaceURL: spaceManager.spaceURL,
+                    onSelectFolder: { showSpacePicker = true }
+                )
+                .navigationTitle("Space")
+                .navigationDestination(for: NavigatorDestination.self) { destination in
+                    switch destination {
+                    case .calendar:
+                        CalendarScreen(
+                            selectedDate: $selectedDate,
+                            selectedFiles: $selectedFiles,
+                            selectedFileStatus: $selectedFileStatus,
+                            calendarHeight: calendarHeight,
+                            onSelectDate: handleDateSelection,
+                            onCreate: createSelectedDateFile
+                        )
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") {
+                            showNavigator = false
+                        }
+                    }
+                }
+            }
+            .onAppear {
+                navigatorPath = [.calendar]
+            }
         }
         .alert("Confirm", isPresented: Binding(
             get: { spaceManager.confirmMessage != nil },
@@ -137,35 +114,96 @@ struct ContentView: View {
         }
     }
 
-    private func toggleCalendar() {
-        columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
-    }
-
-    private func toggleSidebar() {
-        columnVisibility = (columnVisibility == .all) ? .doubleColumn : .all
-    }
-
-    private func refreshTodayFiles(createIfMissing: Bool) {
+    private func refreshFiles(for date: Date, createIfMissing: Bool) {
         guard let spaceURL = spaceManager.spaceURL else {
-            todayFiles = []
-            todayFileStatus = "Space not selected"
+            selectedFiles = []
+            selectedFileStatus = "Space not selected"
             return
         }
         if createIfMissing {
-            if let createdURL = DiaryFileManager.createNextDiaryFile(for: Date(), in: spaceURL) {
-                todayFileStatus = "Created: \(createdURL.lastPathComponent)"
+            if let createdURL = DiaryFileManager.createNextDiaryFile(for: date, in: spaceURL) {
+                selectedFileStatus = "Created: \(createdURL.lastPathComponent)"
             } else {
-                todayFileStatus = "Failed to create"
+                selectedFileStatus = "Failed to create"
             }
         }
-        todayFiles = DiaryFileManager.listDiaryFiles(for: Date(), in: spaceURL)
-        if todayFiles.isEmpty {
-            todayFileStatus = "No files"
+        selectedFiles = DiaryFileManager.listDiaryFiles(for: date, in: spaceURL)
+        if selectedFiles.isEmpty {
+            selectedFileStatus = "No files"
         }
     }
 
-    private func createTodayFile() {
-        refreshTodayFiles(createIfMissing: true)
+    private func createSelectedDateFile() {
+        refreshFiles(for: selectedDate, createIfMissing: true)
+    }
+
+    private func handleDateSelection(_ date: Date) {
+        selectedDate = date
+        refreshFiles(for: date, createIfMissing: true)
+    }
+}
+
+private enum NavigatorDestination: Hashable {
+    case calendar
+}
+
+private struct SpaceListScreen: View {
+    let spaceURL: URL?
+    let onSelectFolder: () -> Void
+
+    var body: some View {
+        List {
+            Section("Space") {
+                if let spaceURL {
+                    NavigationLink(value: NavigatorDestination.calendar) {
+                        HStack {
+                            Image(systemName: "folder")
+                            Text(spaceURL.lastPathComponent)
+                        }
+                    }
+                } else {
+                    Button("Select Folder") {
+                        onSelectFolder()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct CalendarScreen: View {
+    @Binding var selectedDate: Date
+    @Binding var selectedFiles: [URL]
+    @Binding var selectedFileStatus: String
+    let calendarHeight: CGFloat
+    let onSelectDate: (Date) -> Void
+    let onCreate: () -> Void
+
+    var body: some View {
+        List {
+            Section("Calendar") {
+                CalendarView(selectedDate: $selectedDate, maxDate: Date()) { date in
+                    onSelectDate(date)
+                }
+                .frame(height: calendarHeight)
+            }
+            Section("Files") {
+                HStack {
+                    Text("Selected Date")
+                    Spacer()
+                    Button("Create") {
+                        onCreate()
+                    }
+                }
+                Text(selectedFileStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(selectedFiles, id: \.self) { fileURL in
+                    Text(fileURL.lastPathComponent)
+                }
+            }
+        }
+        .navigationTitle("Calendar")
     }
 }
 
