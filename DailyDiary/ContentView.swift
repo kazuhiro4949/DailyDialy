@@ -14,27 +14,43 @@ struct ContentView: View {
     @State private var selectedDate = Date()
     @State private var selectedFiles: [URL] = []
     @State private var selectedFileStatus: String = "Not created"
+    @State private var selectedFileURL: URL?
+    @State private var editorText: String = ""
+    @State private var editorStatus: String = "No file selected"
     private let calendarHeight: CGFloat = 320
 
     var body: some View {
         NavigationStack {
-            Text("Editor")
-                .navigationTitle("Editor")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            showNavigator = true
-                        } label: {
-                            Image(systemName: "calendar")
-                        }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(editorStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $editorText)
+                    .disabled(selectedFileURL == nil)
+            }
+            .padding(.vertical, 8)
+            .navigationTitle("Editor")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showNavigator = true
+                    } label: {
+                        Image(systemName: "calendar")
                     }
                 }
+            }
         }
         .onAppear {
             refreshFiles(for: selectedDate, createIfMissing: true)
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
             refreshFiles(for: selectedDate, createIfMissing: true)
+        }
+        .onChange(of: selectedFileURL) { _, _ in
+            loadSelectedFile()
+        }
+        .onChange(of: editorText) { _, _ in
+            saveEditorText()
         }
         .sheet(isPresented: $showNavigator) {
             NavigationStack {
@@ -43,6 +59,7 @@ struct ContentView: View {
                     selectedDate: $selectedDate,
                     selectedFiles: $selectedFiles,
                     selectedFileStatus: $selectedFileStatus,
+                    selectedFileURL: $selectedFileURL,
                     calendarHeight: calendarHeight,
                     onSelectDate: handleDateSelection,
                     onCreate: createSelectedDateFile,
@@ -94,11 +111,13 @@ struct ContentView: View {
         guard let spaceURL = spaceManager.spaceURL else {
             selectedFiles = []
             selectedFileStatus = "Space not selected"
+            selectedFileURL = nil
             return
         }
         if createIfMissing {
             if let createdURL = DiaryFileManager.createNextDiaryFile(for: date, in: spaceURL) {
                 selectedFileStatus = "Created: \(createdURL.lastPathComponent)"
+                selectedFileURL = createdURL
             } else {
                 selectedFileStatus = "Failed to create"
             }
@@ -106,6 +125,9 @@ struct ContentView: View {
         selectedFiles = DiaryFileManager.listDiaryFiles(for: date, in: spaceURL)
         if selectedFiles.isEmpty {
             selectedFileStatus = "No files"
+            selectedFileURL = nil
+        } else if selectedFileURL == nil || !selectedFiles.contains(selectedFileURL!) {
+            selectedFileURL = selectedFiles.first
         }
     }
 
@@ -117,6 +139,45 @@ struct ContentView: View {
         selectedDate = date
         refreshFiles(for: date, createIfMissing: true)
     }
+
+    private func loadSelectedFile() {
+        guard let selectedFileURL else {
+            editorText = ""
+            editorStatus = "No file selected"
+            return
+        }
+        editorStatus = selectedFileURL.lastPathComponent
+        let didStart = selectedFileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStart {
+                selectedFileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        if let data = try? Data(contentsOf: selectedFileURL),
+           let text = String(data: data, encoding: .utf8) {
+            editorText = text
+        } else {
+            editorText = ""
+        }
+    }
+
+    private func saveEditorText() {
+        guard let selectedFileURL else {
+            return
+        }
+        let didStart = selectedFileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStart {
+                selectedFileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        do {
+            try editorText.write(to: selectedFileURL, atomically: true, encoding: .utf8)
+            editorStatus = selectedFileURL.lastPathComponent
+        } catch {
+            editorStatus = "Save failed"
+        }
+    }
 }
 
 private struct CalendarScreen: View {
@@ -124,6 +185,7 @@ private struct CalendarScreen: View {
     @Binding var selectedDate: Date
     @Binding var selectedFiles: [URL]
     @Binding var selectedFileStatus: String
+    @Binding var selectedFileURL: URL?
     let calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
     let onCreate: () -> Void
@@ -162,7 +224,18 @@ private struct CalendarScreen: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ForEach(selectedFiles, id: \.self) { fileURL in
-                    Text(fileURL.lastPathComponent)
+                    Button {
+                        selectedFileURL = fileURL
+                    } label: {
+                        HStack {
+                            Text(fileURL.lastPathComponent)
+                            Spacer()
+                            if selectedFileURL == fileURL {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
             }
         }
