@@ -11,22 +11,21 @@ struct ContentView: View {
     @State private var showSpacePicker = false
     @State private var showNavigator = false
     @StateObject private var spaceManager = SpaceManager()
-    @State private var selectedDate = Date()
-    @State private var selectedFiles: [URL] = []
-    @State private var selectedFileStatus: String = "未作成"
-    @State private var selectedFileURL: URL?
-    @State private var editorText: String = ""
-    @State private var editorStatus: String = "ファイル未選択"
+    @StateObject private var diaryState: DiaryState
     private let calendarHeight: CGFloat = 320
+
+    init() {
+        _diaryState = StateObject(wrappedValue: DiaryState())
+    }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 8) {
-                Text(editorStatus)
+                Text(diaryState.editorStatus)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextEditor(text: $editorText)
-                    .disabled(selectedFileURL == nil)
+                TextEditor(text: $diaryState.editorText)
+                    .disabled(diaryState.selectedFileURL == nil)
             }
             .padding(.vertical, 8)
             .navigationTitle("エディタ")
@@ -41,28 +40,34 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            refreshFiles(for: selectedDate, createIfMissing: true)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
-            refreshFiles(for: selectedDate, createIfMissing: true)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
         }
-        .onChange(of: selectedFileURL) { _, _ in
-            loadSelectedFile()
+        .onChange(of: diaryState.selectedDate) { _, _ in
+            diaryState.persistSelectedDate()
         }
-        .onChange(of: editorText) { _, _ in
-            saveEditorText()
+        .onChange(of: diaryState.selectedFileURL) { _, _ in
+            diaryState.loadSelectedFile()
+        }
+        .onChange(of: diaryState.editorText) { _, _ in
+            diaryState.saveEditorText()
         }
         .sheet(isPresented: $showNavigator) {
             NavigationStack {
                 CalendarScreen(
                     spaceURL: spaceManager.spaceURL,
-                    selectedDate: $selectedDate,
-                    selectedFiles: $selectedFiles,
-                    selectedFileStatus: $selectedFileStatus,
-                    selectedFileURL: $selectedFileURL,
+                    selectedDate: $diaryState.selectedDate,
+                    selectedFiles: $diaryState.selectedFiles,
+                    selectedFileStatus: $diaryState.selectedFileStatus,
+                    selectedFileURL: $diaryState.selectedFileURL,
                     calendarHeight: calendarHeight,
-                    onSelectDate: handleDateSelection,
-                    onCreate: createSelectedDateFile,
+                    onSelectDate: { date in
+                        diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
+                    },
+                    onCreate: { diaryState.createSelectedDateFile(in: spaceManager.spaceURL) },
+                    onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
                     onSelectFolder: { showSpacePicker = true },
                     showSpacePicker: $showSpacePicker,
                     onPickFolder: { spaceManager.handlePickedFolder($0) }
@@ -106,78 +111,6 @@ struct ContentView: View {
             Text(spaceManager.alertMessage ?? "")
         }
     }
-
-    private func refreshFiles(for date: Date, createIfMissing: Bool) {
-        guard let spaceURL = spaceManager.spaceURL else {
-            selectedFiles = []
-            selectedFileStatus = "保存先未選択"
-            selectedFileURL = nil
-            return
-        }
-        if createIfMissing {
-            if let createdURL = DiaryFileManager.createNextDiaryFile(for: date, in: spaceURL) {
-                selectedFileStatus = "作成: \(createdURL.lastPathComponent)"
-                selectedFileURL = createdURL
-            } else {
-                selectedFileStatus = "作成失敗"
-            }
-        }
-        selectedFiles = DiaryFileManager.listDiaryFiles(for: date, in: spaceURL)
-        if selectedFiles.isEmpty {
-            selectedFileStatus = "ファイルなし"
-            selectedFileURL = nil
-        } else if selectedFileURL == nil || !selectedFiles.contains(selectedFileURL!) {
-            selectedFileURL = selectedFiles.first
-        }
-    }
-
-    private func createSelectedDateFile() {
-        refreshFiles(for: selectedDate, createIfMissing: true)
-    }
-
-    private func handleDateSelection(_ date: Date) {
-        selectedDate = date
-        refreshFiles(for: date, createIfMissing: true)
-    }
-
-    private func loadSelectedFile() {
-        guard let selectedFileURL else {
-            editorText = ""
-            editorStatus = "ファイル未選択"
-            return
-        }
-        editorStatus = selectedFileURL.lastPathComponent
-        let didStart = selectedFileURL.startAccessingSecurityScopedResource()
-        defer {
-            if didStart {
-                selectedFileURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        if let data = try? Data(contentsOf: selectedFileURL),
-           let text = String(data: data, encoding: .utf8) {
-            editorText = text
-        } else {
-            editorText = ""
-        }
-    }
-
-    private func saveEditorText() {
-        guard let selectedFileURL else {
-            return
-        }
-        let didStart = selectedFileURL.startAccessingSecurityScopedResource()
-        defer {
-            if didStart {
-                selectedFileURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        do {
-            try editorText.write(to: selectedFileURL, atomically: true, encoding: .utf8)
-            editorStatus = selectedFileURL.lastPathComponent
-        } catch {
-            editorStatus = "保存に失敗しました"
-        }
-    }
 }
 
 private struct CalendarScreen: View {
@@ -189,6 +122,7 @@ private struct CalendarScreen: View {
     let calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
     let onCreate: () -> Void
+    let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
@@ -221,6 +155,9 @@ private struct CalendarScreen: View {
                 HStack {
                     Text(Self.dateFormatter.string(from: selectedDate))
                     Spacer()
+                    Button("今日へ") {
+                        onSelectToday()
+                    }
                     Button("作成") {
                         onCreate()
                     }
