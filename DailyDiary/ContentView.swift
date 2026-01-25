@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var showEditorSettings = false
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
-    private let calendarHeight: CGFloat = 320
+    @State private var calendarHeight: CGFloat = 0
     @State private var editorFontSize: Double = 24
     @State private var editorLineSpacing: Double = 4
     @State private var editorTextColor: Color = .primary
@@ -94,9 +94,15 @@ struct ContentView: View {
                     selectedFiles: $diaryState.selectedFiles,
                     selectedFileStatus: $diaryState.selectedFileStatus,
                     selectedFileURL: $diaryState.selectedFileURL,
-                    calendarHeight: calendarHeight,
+                    calendarHeight: $calendarHeight,
                     onSelectDate: { date in
                         diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
+                    },
+                    diaryCountProvider: { date in
+                        guard let spaceURL = spaceManager.spaceURL else {
+                            return 0
+                        }
+                        return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL).count
                     },
                     onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
                     onSelectFolder: { showSpacePicker = true },
@@ -174,8 +180,9 @@ private struct CalendarScreen: View {
     @Binding var selectedFiles: [URL]
     @Binding var selectedFileStatus: String
     @Binding var selectedFileURL: URL?
-    let calendarHeight: CGFloat
+    @Binding var calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
+    let diaryCountProvider: (Date) -> Int
     let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
@@ -196,10 +203,15 @@ private struct CalendarScreen: View {
     var body: some View {
         List {
             Section("カレンダー") {
-                CalendarView(selectedDate: $selectedDate, maxDate: Date()) { date in
+                CalendarView(
+                    selectedDate: $selectedDate,
+                    maxDate: Date(),
+                    intrinsicHeight: $calendarHeight,
+                    diaryCountProvider: diaryCountProvider
+                ) { date in
                     onSelectDate(date)
                 }
-                .frame(height: calendarHeight)
+                .frame(height: calendarHeight > 0 ? calendarHeight : 360)
             }
             Section("スペース") {
                 Button {
