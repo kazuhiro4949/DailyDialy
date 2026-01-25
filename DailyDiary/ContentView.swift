@@ -6,12 +6,10 @@
 //
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ContentView: View {
     @State private var showSpacePicker = false
     @State private var showNavigator = false
-    @State private var navigatorPath: [NavigatorDestination] = []
     @StateObject private var spaceManager = SpaceManager()
     @State private var selectedDate = Date()
     @State private var selectedFiles: [URL] = []
@@ -33,35 +31,25 @@ struct ContentView: View {
                 }
         }
         .onAppear {
-            if spaceManager.spaceURL == nil {
-                showSpacePicker = true
-            } else {
-                refreshFiles(for: selectedDate, createIfMissing: true)
-            }
+            refreshFiles(for: selectedDate, createIfMissing: true)
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
             refreshFiles(for: selectedDate, createIfMissing: true)
         }
         .sheet(isPresented: $showNavigator) {
-            NavigationStack(path: $navigatorPath) {
-                SpaceListScreen(
+            NavigationStack {
+                CalendarScreen(
                     spaceURL: spaceManager.spaceURL,
-                    onSelectFolder: { showSpacePicker = true }
+                    selectedDate: $selectedDate,
+                    selectedFiles: $selectedFiles,
+                    selectedFileStatus: $selectedFileStatus,
+                    calendarHeight: calendarHeight,
+                    onSelectDate: handleDateSelection,
+                    onCreate: createSelectedDateFile,
+                    onSelectFolder: { showSpacePicker = true },
+                    showSpacePicker: $showSpacePicker,
+                    onPickFolder: { spaceManager.handlePickedFolder($0) }
                 )
-                .navigationTitle("Space")
-                .navigationDestination(for: NavigatorDestination.self) { destination in
-                    switch destination {
-                    case .calendar:
-                        CalendarScreen(
-                            selectedDate: $selectedDate,
-                            selectedFiles: $selectedFiles,
-                            selectedFileStatus: $selectedFileStatus,
-                            calendarHeight: calendarHeight,
-                            onSelectDate: handleDateSelection,
-                            onCreate: createSelectedDateFile
-                        )
-                    }
-                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") {
@@ -69,9 +57,6 @@ struct ContentView: View {
                         }
                     }
                 }
-            }
-            .onAppear {
-                navigatorPath = [.calendar]
             }
         }
         .alert("Confirm", isPresented: Binding(
@@ -102,15 +87,6 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(spaceManager.alertMessage ?? "")
-        }
-        .fileImporter(
-            isPresented: $showSpacePicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let selectedURL = urls.first {
-                spaceManager.handlePickedFolder(selectedURL)
-            }
         }
     }
 
@@ -143,41 +119,17 @@ struct ContentView: View {
     }
 }
 
-private enum NavigatorDestination: Hashable {
-    case calendar
-}
-
-private struct SpaceListScreen: View {
-    let spaceURL: URL?
-    let onSelectFolder: () -> Void
-
-    var body: some View {
-        List {
-            Section("Space") {
-                if let spaceURL {
-                    NavigationLink(value: NavigatorDestination.calendar) {
-                        HStack {
-                            Image(systemName: "folder")
-                            Text(spaceURL.lastPathComponent)
-                        }
-                    }
-                } else {
-                    Button("Select Folder") {
-                        onSelectFolder()
-                    }
-                }
-            }
-        }
-    }
-}
-
 private struct CalendarScreen: View {
+    let spaceURL: URL?
     @Binding var selectedDate: Date
     @Binding var selectedFiles: [URL]
     @Binding var selectedFileStatus: String
     let calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
     let onCreate: () -> Void
+    let onSelectFolder: () -> Void
+    @Binding var showSpacePicker: Bool
+    let onPickFolder: (URL) -> Void
 
     var body: some View {
         List {
@@ -187,6 +139,16 @@ private struct CalendarScreen: View {
                 }
                 .frame(height: calendarHeight)
             }
+            Section("Space") {
+                Button {
+                    onSelectFolder()
+                } label: {
+                    HStack {
+                        Image(systemName: "folder")
+                        Text(spaceURL?.deletingLastPathComponent().lastPathComponent ?? "Space not selected")
+                    }
+                }
+            }
             Section("Files") {
                 HStack {
                     Text("Selected Date")
@@ -194,6 +156,7 @@ private struct CalendarScreen: View {
                     Button("Create") {
                         onCreate()
                     }
+                    .disabled(spaceURL == nil)
                 }
                 Text(selectedFileStatus)
                     .font(.caption)
@@ -204,6 +167,16 @@ private struct CalendarScreen: View {
             }
         }
         .navigationTitle("Calendar")
+        .fullScreenCover(isPresented: $showSpacePicker) {
+            DocumentPickerView(
+                initialDirectory: spaceURL?.deletingLastPathComponent()
+            ) { pickedURL in
+                if let pickedURL {
+                    onPickFolder(pickedURL)
+                }
+                showSpacePicker = false
+            }
+        }
     }
 }
 
