@@ -7,6 +7,9 @@
 
 import SwiftUI
 import UIKit
+#if targetEnvironment(macCatalyst)
+import AppKit
+#endif
 
 struct ContentView: View {
     @State private var showSpacePicker = false
@@ -60,6 +63,23 @@ struct ContentView: View {
                         showNavigator = true
                     } label: {
                         Image(systemName: "calendar")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 8) {
+                        Button {
+                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
+                            diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                        }
+                        Button {
+                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
+                            diaryState.goToNextDay(spaceURL: spaceManager.spaceURL)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                        }
+                        .disabled(Calendar.current.startOfDay(for: diaryState.selectedDate) >= Calendar.current.startOfDay(for: Date()))
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -242,30 +262,29 @@ private struct CalendarScreen: View {
                 HStack {
                     Text(Self.dateFormatter.string(from: selectedDate))
                     Spacer()
-                    Button("今日へ") {
-                        onSelectToday()
-                    }
                 }
-                Text(selectedFileStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if selectedFiles.isEmpty {
+                    Text("ファイルなし")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 ForEach(selectedFiles, id: \.self) { fileURL in
-                    Button {
-                        selectedFileURL = fileURL
-                    } label: {
+                    ShareLink(item: fileURL) {
                         HStack {
                             Text(fileURL.lastPathComponent)
-                            Spacer()
-                            if selectedFileURL == fileURL {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     }
                 }
             }
         }
         .navigationTitle(Self.titleFormatter.string(from: selectedDate))
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("今日へ") {
+                    onSelectToday()
+                }
+            }
+        }
         .fullScreenCover(isPresented: $showSpacePicker) {
             DocumentPickerView(
                 initialDirectory: spaceURL?.deletingLastPathComponent()

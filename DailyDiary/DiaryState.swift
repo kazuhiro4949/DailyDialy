@@ -82,6 +82,28 @@ final class DiaryState: ObservableObject {
         refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
+    func goToPreviousDay(spaceURL: URL?) {
+        guard let previous = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) else {
+            return
+        }
+        selectedDate = previous
+        persistSelectedDate()
+        refreshFiles(in: spaceURL, createIfMissing: true)
+    }
+
+    func goToNextDay(spaceURL: URL?) {
+        guard let next = Calendar.current.date(byAdding: .day, value: 1, to: selectedDate) else {
+            return
+        }
+        let today = Calendar.current.startOfDay(for: Date())
+        guard next <= today else {
+            return
+        }
+        selectedDate = next
+        persistSelectedDate()
+        refreshFiles(in: spaceURL, createIfMissing: true)
+    }
+
     func loadSelectedFile() {
         guard let selectedFileURL else {
             editorText = ""
