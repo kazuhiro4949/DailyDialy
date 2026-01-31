@@ -8,8 +8,8 @@
 import Foundation
 
 enum DiaryFileManager {
-    static func createNextDiaryFile(for date: Date, in spaceURL: URL) -> URL? {
-        withAccess(to: spaceURL) {
+    static func createNextDiaryFile(for date: Date, in spaceURL: URL, accessURL: URL? = nil) -> URL? {
+        withAccess(to: accessURL ?? spaceURL) {
             let fileURL = try ensureDayFile(for: date, in: spaceURL)
             if !FileManager.default.fileExists(atPath: fileURL.path) {
                 FileManager.default.createFile(atPath: fileURL.path, contents: Data(), attributes: nil)
@@ -18,8 +18,8 @@ enum DiaryFileManager {
         }
     }
 
-    static func listDiaryFiles(for date: Date, in spaceURL: URL) -> [URL] {
-        return withAccess(to: spaceURL) {
+    static func listDiaryFiles(for date: Date, in spaceURL: URL, accessURL: URL? = nil) -> [URL] {
+        return withAccess(to: accessURL ?? spaceURL) {
             let fileURL = dayFileURL(for: date, in: spaceURL)
             return FileManager.default.fileExists(atPath: fileURL.path) ? [fileURL] : []
         } ?? []

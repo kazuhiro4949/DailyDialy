@@ -45,12 +45,12 @@ struct ContentView: View {
             )
         }
         .onAppear {
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
             applyNavigationTitleColor()
             presentSpacePickerIfNeeded()
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
             presentSpacePickerIfNeeded()
         }
         .onChange(of: editorTextColor) { _, _ in
@@ -63,10 +63,10 @@ struct ContentView: View {
             diaryState.persistSelectedDate()
         }
         .onChange(of: diaryState.selectedFileURL) { _, _ in
-            diaryState.loadSelectedFile()
+            diaryState.loadSelectedFile(accessURL: spaceManager.scopeURL)
         }
         .onChange(of: diaryState.editorText) { _, _ in
-            diaryState.saveEditorText(in: spaceManager.spaceURL)
+            diaryState.saveEditorText(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
         }
         .sheet(isPresented: $showNavigator) {
             calendarSheet
@@ -139,8 +139,8 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
-                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
+                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         showNavigator = true
                     } label: {
                         Image(systemName: "calendar")
@@ -149,16 +149,16 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 8) {
                         Button {
-                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
-                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
-                            diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL)
+                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                            diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         } label: {
                             Image(systemName: "chevron.left")
                         }
                         Button {
-                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
-                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
-                            diaryState.goToNextDay(spaceURL: spaceManager.spaceURL)
+                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                            diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         } label: {
                             Image(systemName: "chevron.right")
                         }
@@ -180,20 +180,21 @@ struct ContentView: View {
         NavigationStack {
             CalendarScreen(
                 spaceURL: spaceManager.spaceURL,
+                accessURL: spaceManager.scopeURL,
                 selectedDate: $diaryState.selectedDate,
                 selectedFileStatus: $diaryState.selectedFileStatus,
                 selectedFileURL: $diaryState.selectedFileURL,
                 calendarHeight: $calendarHeight,
                 onSelectDate: { date in
-                    diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
+                    diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                 },
                 diaryCountProvider: diaryCountProvider,
-                onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
+                onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL) },
                 onSelectFolder: { showSpacePicker = true },
                 showSpacePicker: $showSpacePicker,
                 onPickFolder: { spaceManager.handlePickedFolder($0) },
                 onDone: {
-                    diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
+                    diaryState.createSelectedDateFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     showNavigator = false
                 }
             )
@@ -205,7 +206,7 @@ struct ContentView: View {
             guard let spaceURL = spaceManager.spaceURL else {
                 return 0
             }
-            return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL).count
+            return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL, accessURL: spaceManager.scopeURL).count
         }
     }
 
@@ -231,6 +232,7 @@ struct ContentView: View {
 
 private struct CalendarScreen: View {
     let spaceURL: URL?
+    let accessURL: URL?
     @Binding var selectedDate: Date
     @Binding var selectedFileStatus: String
     @Binding var selectedFileURL: URL?
@@ -332,6 +334,9 @@ private struct CalendarScreen: View {
         } message: {
             Text("この操作は戻せません。本当に削除しますか？")
         }
+        .onChange(of: spaceURL?.path) { _, _ in
+            refreshToken = UUID()
+        }
         .fullScreenCover(isPresented: $showSpacePicker) {
             DocumentPickerView(
                 initialDirectory: spaceURL?.deletingLastPathComponent()
@@ -360,7 +365,7 @@ private struct CalendarScreen: View {
         var files: [URL] = []
         var current = monthInterval.start
         while current < monthInterval.end {
-            files.append(contentsOf: DiaryFileManager.listDiaryFiles(for: current, in: spaceURL))
+            files.append(contentsOf: DiaryFileManager.listDiaryFiles(for: current, in: spaceURL, accessURL: accessURL))
             guard let next = calendar.date(byAdding: .day, value: 1, to: current) else {
                 break
             }
@@ -374,8 +379,9 @@ private struct CalendarScreen: View {
             return
         }
         for fileURL in selectedFileSelection {
-            let didStart = fileURL.startAccessingSecurityScopedResource()
-            defer { if didStart { fileURL.stopAccessingSecurityScopedResource() } }
+            let scopeURL = accessURL ?? fileURL
+            let didStart = scopeURL.startAccessingSecurityScopedResource()
+            defer { if didStart { scopeURL.stopAccessingSecurityScopedResource() } }
             try? FileManager.default.removeItem(at: fileURL)
         }
         selectedFileSelection.removeAll()
@@ -405,6 +411,7 @@ private struct CalendarSectionView: View {
             }
             .frame(height: calendarHeight > 0 ? calendarHeight : 360)
             .disabled(!isEnabled)
+            .id(refreshToken)
         }
     }
 }

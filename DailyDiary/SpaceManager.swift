@@ -11,6 +11,7 @@ import Foundation
 @MainActor
 final class SpaceManager: ObservableObject {
     @Published private(set) var spaceURL: URL?
+    @Published private(set) var scopeURL: URL?
     @Published var alertMessage: String?
     @Published var confirmMessage: String?
 
@@ -23,6 +24,20 @@ final class SpaceManager: ObservableObject {
     }
 
     func handlePickedFolder(_ folderURL: URL) {
+        if folderURL.lastPathComponent == diarySpaceFolderName {
+            guard folderURL.startAccessingSecurityScopedResource() else {
+                return
+            }
+            defer { folderURL.stopAccessingSecurityScopedResource() }
+            do {
+                try saveBookmark(for: folderURL)
+                self.scopeURL = folderURL
+                self.spaceURL = folderURL
+            } catch {
+                alertMessage = "スペースの作成に失敗しました。別の場所を選んでください。"
+            }
+            return
+        }
         if isInsideDiarySpace(folderURL) {
             pendingFolderURL = folderURL
             confirmMessage = "DiarySpace 内が選択されています。この場所に作成してもよいですか？"
@@ -39,7 +54,8 @@ final class SpaceManager: ObservableObject {
                 at: spaceURL,
                 withIntermediateDirectories: true
             )
-            try saveBookmark(for: spaceURL)
+            try saveBookmark(for: folderURL)
+            self.scopeURL = folderURL
             self.spaceURL = spaceURL
         } catch {
             // Fail silently for MVP; UI can prompt again.
@@ -76,7 +92,12 @@ final class SpaceManager: ObservableObject {
             if isStale {
                 try saveBookmark(for: restoredURL)
             }
-            spaceURL = restoredURL
+            scopeURL = restoredURL
+            if restoredURL.lastPathComponent == diarySpaceFolderName {
+                spaceURL = restoredURL
+            } else {
+                spaceURL = restoredURL.appendingPathComponent(diarySpaceFolderName, isDirectory: true)
+            }
         } catch {
             // If restore fails, leave spaceURL nil to re-prompt.
         }
