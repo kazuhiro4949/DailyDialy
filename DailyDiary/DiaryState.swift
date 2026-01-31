@@ -74,12 +74,20 @@ final class DiaryState: ObservableObject {
         selectedDate = date
         persistSelectedDate()
         refreshFiles(in: spaceURL, createIfMissing: false)
+        if selectedFiles.isEmpty {
+            editorText = ""
+            editorStatus = "ファイル未選択"
+        }
     }
 
     func selectToday(spaceURL: URL?) {
         selectedDate = Date()
         persistSelectedDate()
         refreshFiles(in: spaceURL, createIfMissing: false)
+        if selectedFiles.isEmpty {
+            editorText = ""
+            editorStatus = "ファイル未選択"
+        }
     }
 
     func goToPreviousDay(spaceURL: URL?) {
@@ -171,6 +179,26 @@ final class DiaryState: ObservableObject {
         } catch {
             alertMessage = "空のファイル削除に失敗しました。"
         }
+    }
+
+    func persistCurrentEntryIfNeeded(in spaceURL: URL?) {
+        guard let spaceURL else {
+            alertMessage = "保存先が選択されていません。"
+            return
+        }
+        let trimmed = editorText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return
+        }
+        if selectedFileURL == nil {
+            guard let createdURL = DiaryFileManager.createNextDiaryFile(for: selectedDate, in: spaceURL) else {
+                alertMessage = "ファイルの作成に失敗しました。"
+                return
+            }
+            selectedFileURL = createdURL
+        }
+        saveEditorText(in: spaceURL)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
 }

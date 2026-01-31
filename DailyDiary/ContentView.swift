@@ -137,6 +137,7 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
+                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
                         diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
                         showNavigator = true
                     } label: {
@@ -146,12 +147,14 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 8) {
                         Button {
+                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
                             diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
                             diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL)
                         } label: {
                             Image(systemName: "chevron.left")
                         }
                         Button {
+                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL)
                             diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
                             diaryState.goToNextDay(spaceURL: spaceManager.spaceURL)
                         } label: {
