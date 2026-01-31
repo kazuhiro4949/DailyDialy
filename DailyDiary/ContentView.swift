@@ -20,6 +20,13 @@ struct ContentView: View {
     @State private var editorTextColor: Color = .primary
     @State private var editorBackgroundColor: Color = .clear
 
+    private var editorTitle: String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter.string(from: diaryState.selectedDate)
+    }
+
     init() {
         _diaryState = StateObject(wrappedValue: DiaryState())
     }
@@ -43,6 +50,10 @@ struct ContentView: View {
                 .padding(.vertical, 8)
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(editorTitle)
+                        .foregroundStyle(editorTextColor)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showNavigator = true
@@ -75,6 +86,9 @@ struct ContentView: View {
             diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
         }
         .onChange(of: editorTextColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: diaryState.selectedDate) { _, _ in
             applyNavigationTitleColor()
         }
         .onChange(of: diaryState.selectedDate) { _, _ in
