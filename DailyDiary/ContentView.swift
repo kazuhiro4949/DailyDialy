@@ -35,6 +35,84 @@ struct ContentView: View {
     }
 
     var body: some View {
+        editorScreen
+        .sheet(isPresented: $showEditorSettings) {
+            EditorSettingsView(
+                fontSize: $editorFontSize,
+                lineSpacing: $editorLineSpacing,
+                textColor: $editorTextColor,
+                backgroundColor: $editorBackgroundColor
+            )
+        }
+        .onAppear {
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
+            applyNavigationTitleColor()
+        }
+        .onChange(of: spaceManager.spaceURL) { _, _ in
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
+        }
+        .onChange(of: editorTextColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: diaryState.selectedDate) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: diaryState.selectedDate) { _, _ in
+            diaryState.persistSelectedDate()
+        }
+        .onChange(of: diaryState.selectedFileURL) { _, _ in
+            diaryState.loadSelectedFile()
+        }
+        .onChange(of: diaryState.editorText) { _, _ in
+            diaryState.saveEditorText(in: spaceManager.spaceURL)
+        }
+        .sheet(isPresented: $showNavigator) {
+            calendarSheet
+        }
+        .alert("確認", isPresented: Binding(
+            get: { spaceManager.confirmMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    spaceManager.cancelPendingFolderSelection()
+                }
+            }
+        )) {
+            Button("作成", role: .none) {
+                spaceManager.confirmPendingFolderSelection()
+            }
+            Button("キャンセル", role: .cancel) {
+                spaceManager.cancelPendingFolderSelection()
+            }
+        } message: {
+            Text(spaceManager.confirmMessage ?? "")
+        }
+        .alert("保存先", isPresented: Binding(
+            get: { spaceManager.alertMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    spaceManager.alertMessage = nil
+                }
+            }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(spaceManager.alertMessage ?? "")
+        }
+        .alert("エラー", isPresented: Binding(
+            get: { diaryState.alertMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    diaryState.alertMessage = nil
+                }
+            }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(diaryState.alertMessage ?? "")
+        }
+    }
+
+    private var editorScreen: some View {
         NavigationStack {
             ZStack {
                 editorBackgroundColor
@@ -91,109 +169,42 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $showEditorSettings) {
-            EditorSettingsView(
-                fontSize: $editorFontSize,
-                lineSpacing: $editorLineSpacing,
-                textColor: $editorTextColor,
-                backgroundColor: $editorBackgroundColor
+    }
+
+    private var calendarSheet: some View {
+        NavigationStack {
+            CalendarScreen(
+                spaceURL: spaceManager.spaceURL,
+                selectedDate: $diaryState.selectedDate,
+                selectedFileStatus: $diaryState.selectedFileStatus,
+                selectedFileURL: $diaryState.selectedFileURL,
+                calendarHeight: $calendarHeight,
+                onSelectDate: { date in
+                    diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
+                },
+                diaryCountProvider: diaryCountProvider,
+                onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
+                onSelectFolder: { showSpacePicker = true },
+                showSpacePicker: $showSpacePicker,
+                onPickFolder: { spaceManager.handlePickedFolder($0) }
             )
-        }
-        .onAppear {
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
-            applyNavigationTitleColor()
-        }
-        .onChange(of: spaceManager.spaceURL) { _, _ in
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
-        }
-        .onChange(of: editorTextColor) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: diaryState.selectedDate) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: diaryState.selectedDate) { _, _ in
-            diaryState.persistSelectedDate()
-        }
-        .onChange(of: diaryState.selectedFileURL) { _, _ in
-            diaryState.loadSelectedFile()
-        }
-        .onChange(of: diaryState.editorText) { _, _ in
-            diaryState.saveEditorText(in: spaceManager.spaceURL)
-        }
-        .sheet(isPresented: $showNavigator) {
-            NavigationStack {
-                CalendarScreen(
-                    spaceURL: spaceManager.spaceURL,
-                    selectedDate: $diaryState.selectedDate,
-                    selectedFiles: $diaryState.selectedFiles,
-                    selectedFileStatus: $diaryState.selectedFileStatus,
-                    selectedFileURL: $diaryState.selectedFileURL,
-                    calendarHeight: $calendarHeight,
-                    onSelectDate: { date in
-                        diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL)
-                    },
-                    diaryCountProvider: { date in
-                        guard let spaceURL = spaceManager.spaceURL else {
-                            return 0
-                        }
-                        return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL).count
-                    },
-                    onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
-                    onSelectFolder: { showSpacePicker = true },
-                    showSpacePicker: $showSpacePicker,
-                    onPickFolder: { spaceManager.handlePickedFolder($0) }
-                )
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("完了") {
-                            diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
-                            showNavigator = false
-                        }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完了") {
+                        diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
+                        showNavigator = false
                     }
                 }
             }
         }
-        .alert("確認", isPresented: Binding(
-            get: { spaceManager.confirmMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    spaceManager.cancelPendingFolderSelection()
-                }
+    }
+
+    private var diaryCountProvider: (Date) -> Int {
+        { date in
+            guard let spaceURL = spaceManager.spaceURL else {
+                return 0
             }
-        )) {
-            Button("作成", role: .none) {
-                spaceManager.confirmPendingFolderSelection()
-            }
-            Button("キャンセル", role: .cancel) {
-                spaceManager.cancelPendingFolderSelection()
-            }
-        } message: {
-            Text(spaceManager.confirmMessage ?? "")
-        }
-        .alert("保存先", isPresented: Binding(
-            get: { spaceManager.alertMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    spaceManager.alertMessage = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(spaceManager.alertMessage ?? "")
-        }
-        .alert("エラー", isPresented: Binding(
-            get: { diaryState.alertMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    diaryState.alertMessage = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(diaryState.alertMessage ?? "")
+            return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL).count
         }
     }
 
@@ -212,7 +223,6 @@ struct ContentView: View {
 private struct CalendarScreen: View {
     let spaceURL: URL?
     @Binding var selectedDate: Date
-    @Binding var selectedFiles: [URL]
     @Binding var selectedFileStatus: String
     @Binding var selectedFileURL: URL?
     @Binding var calendarHeight: CGFloat
@@ -259,19 +269,18 @@ private struct CalendarScreen: View {
                 }
             }
             Section("ファイル") {
-                HStack {
-                    Text(Self.dateFormatter.string(from: selectedDate))
-                    Spacer()
-                }
-                if selectedFiles.isEmpty {
+                if monthFiles.isEmpty {
                     Text("ファイルなし")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(selectedFiles, id: \.self) { fileURL in
+                ForEach(monthFiles, id: \.self) { fileURL in
                     ShareLink(item: fileURL) {
                         HStack {
-                            Text(fileURL.lastPathComponent)
+                            Text(fileURL.deletingPathExtension().lastPathComponent)
+                                .font(.caption)
+                                .lineLimit(1)
+                                .truncationMode(.head)
                         }
                     }
                 }
@@ -296,7 +305,32 @@ private struct CalendarScreen: View {
             }
         }
     }
+
+    private var monthFiles: [URL] {
+        filesForVisibleMonth()
+    }
+
+    private func filesForVisibleMonth() -> [URL] {
+        guard let spaceURL else {
+            return []
+        }
+        let calendar = Calendar.current
+        guard let monthInterval = calendar.dateInterval(of: .month, for: selectedDate) else {
+            return []
+        }
+        var files: [URL] = []
+        var current = monthInterval.start
+        while current < monthInterval.end {
+            files.append(contentsOf: DiaryFileManager.listDiaryFiles(for: current, in: spaceURL))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: current) else {
+                break
+            }
+            current = next
+        }
+        return files.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
 }
+
 
 #Preview {
     ContentView()
