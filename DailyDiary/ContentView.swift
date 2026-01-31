@@ -186,16 +186,12 @@ struct ContentView: View {
                 onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL) },
                 onSelectFolder: { showSpacePicker = true },
                 showSpacePicker: $showSpacePicker,
-                onPickFolder: { spaceManager.handlePickedFolder($0) }
-            )
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完了") {
-                        diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
-                        showNavigator = false
-                    }
+                onPickFolder: { spaceManager.handlePickedFolder($0) },
+                onDone: {
+                    diaryState.createSelectedDateFile(in: spaceManager.spaceURL)
+                    showNavigator = false
                 }
-            }
+            )
         }
     }
 
@@ -232,6 +228,7 @@ private struct CalendarScreen: View {
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
+    let onDone: () -> Void
     private static let titleFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .long
@@ -244,55 +241,83 @@ private struct CalendarScreen: View {
         formatter.timeStyle = .none
         return formatter
     }()
+    @State private var editMode: EditMode = .inactive
+    @State private var selectedFileSelection: Set<URL> = []
+    @State private var refreshToken = UUID()
+    @State private var showDeleteConfirmation = false
+    private var isEditing: Bool {
+        editMode.isEditing
+    }
 
     var body: some View {
-        List {
-            Section("カレンダー") {
-                CalendarView(
-                    selectedDate: $selectedDate,
-                    maxDate: Date(),
-                    intrinsicHeight: $calendarHeight,
-                    diaryCountProvider: diaryCountProvider
-                ) { date in
-                    onSelectDate(date)
-                }
-                .frame(height: calendarHeight > 0 ? calendarHeight : 360)
-            }
-            Section("スペース") {
-                Button {
-                    onSelectFolder()
-                } label: {
-                    HStack {
-                        Image(systemName: "folder")
-                        Text(spaceURL?.deletingLastPathComponent().lastPathComponent ?? "スペース未選択")
+        List(selection: $selectedFileSelection) {
+            CalendarSectionView(
+                selectedDate: $selectedDate,
+                calendarHeight: $calendarHeight,
+                diaryCountProvider: diaryCountProvider,
+                isEnabled: !isEditing,
+                refreshToken: refreshToken,
+                onSelectDate: onSelectDate
+            )
+            SpaceSectionView(
+                spaceURL: spaceURL,
+                isEnabled: !isEditing,
+                onSelectFolder: onSelectFolder
+            )
+            FileSectionView(
+                monthFiles: monthFiles,
+                isEditing: isEditing
+            )
+        }
+        .environment(\.editMode, $editMode)
+        .navigationTitle(Self.titleFormatter.string(from: selectedDate))
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if !isEditing {
+                    Button("今日へ") {
+                        onSelectToday()
                     }
                 }
             }
-            Section("ファイル") {
-                if monthFiles.isEmpty {
-                    Text("ファイルなし")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isEditing ? "完了" : "編集") {
+                    editMode = isEditing ? .inactive : .active
+                    if !isEditing {
+                        selectedFileSelection.removeAll()
+                    }
                 }
-                ForEach(monthFiles, id: \.self) { fileURL in
-                    ShareLink(item: fileURL) {
-                        HStack {
-                            Text(fileURL.deletingPathExtension().lastPathComponent)
-                                .font(.caption)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if !isEditing {
+                    Button("完了") {
+                        onDone()
+                    }
+                }
+            }
+            ToolbarItem(placement: .bottomBar) {
+                if isEditing && !selectedFileSelection.isEmpty {
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        Label("削除", systemImage: "trash")
+                    }
+                }
+            }
+            ToolbarItem(placement: .bottomBar) {
+                if isEditing && !selectedFileSelection.isEmpty {
+                    ShareLink(items: Array(selectedFileSelection)) {
+                        Label("共有", systemImage: "square.and.arrow.up")
                     }
                 }
             }
         }
-        .navigationTitle(Self.titleFormatter.string(from: selectedDate))
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("今日へ") {
-                    onSelectToday()
-                }
+        .alert("確認", isPresented: $showDeleteConfirmation) {
+            Button("削除", role: .destructive) {
+                deleteSelectedFiles()
             }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("この操作は戻せません。本当に削除しますか？")
         }
         .fullScreenCover(isPresented: $showSpacePicker) {
             DocumentPickerView(
@@ -311,6 +336,7 @@ private struct CalendarScreen: View {
     }
 
     private func filesForVisibleMonth() -> [URL] {
+        _ = refreshToken
         guard let spaceURL else {
             return []
         }
@@ -328,6 +354,115 @@ private struct CalendarScreen: View {
             current = next
         }
         return files.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    private func deleteSelectedFiles() {
+        guard !selectedFileSelection.isEmpty else {
+            return
+        }
+        for fileURL in selectedFileSelection {
+            let didStart = fileURL.startAccessingSecurityScopedResource()
+            defer { if didStart { fileURL.stopAccessingSecurityScopedResource() } }
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        selectedFileSelection.removeAll()
+        refreshToken = UUID()
+    }
+}
+
+private struct CalendarSectionView: View {
+    @Binding var selectedDate: Date
+    @Binding var calendarHeight: CGFloat
+    let diaryCountProvider: (Date) -> Int
+    let isEnabled: Bool
+    let refreshToken: UUID
+    let onSelectDate: (Date) -> Void
+
+    var body: some View {
+        Section("カレンダー") {
+            CalendarView(
+                selectedDate: $selectedDate,
+                maxDate: Date(),
+                isEnabled: isEnabled,
+                refreshToken: refreshToken,
+                intrinsicHeight: $calendarHeight,
+                diaryCountProvider: diaryCountProvider
+            ) { date in
+                onSelectDate(date)
+            }
+            .frame(height: calendarHeight > 0 ? calendarHeight : 360)
+            .disabled(!isEnabled)
+        }
+    }
+}
+
+private struct SpaceSectionView: View {
+    let spaceURL: URL?
+    let isEnabled: Bool
+    let onSelectFolder: () -> Void
+
+    var body: some View {
+        Section("スペース") {
+            Button {
+                onSelectFolder()
+            } label: {
+                HStack {
+                    Image(systemName: "folder")
+                    Text(spaceURL?.deletingLastPathComponent().lastPathComponent ?? "スペース未選択")
+                }
+            }
+            .disabled(!isEnabled)
+        }
+    }
+}
+
+private struct FileSectionView: View {
+    let monthFiles: [URL]
+    let isEditing: Bool
+
+    var body: some View {
+        Section("ファイル") {
+            if monthFiles.isEmpty {
+                Text("ファイルなし")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(monthFiles, id: \.self) { fileURL in
+                FileRowView(
+                    fileURL: fileURL,
+                    isEditing: isEditing
+                )
+                .tag(fileURL)
+            }
+        }
+    }
+}
+
+private struct FileRowView: View {
+    let fileURL: URL
+    let isEditing: Bool
+
+    var body: some View {
+        Group {
+            if isEditing {
+                HStack {
+                    fileNameView
+                }
+            } else {
+                ShareLink(item: fileURL) {
+                    HStack {
+                        fileNameView
+                    }
+                }
+            }
+        }
+    }
+
+    private var fileNameView: some View {
+        Text(fileURL.deletingPathExtension().lastPathComponent)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.head)
     }
 }
 

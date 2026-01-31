@@ -11,6 +11,8 @@ import UIKit
 struct CalendarView: UIViewRepresentable {
     @Binding var selectedDate: Date
     let maxDate: Date
+    let isEnabled: Bool
+    let refreshToken: UUID
     @Binding var intrinsicHeight: CGFloat
     let diaryCountProvider: (Date) -> Int
     let onSelect: (Date) -> Void
@@ -20,11 +22,14 @@ struct CalendarView: UIViewRepresentable {
         view.delegate = context.coordinator
         view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
         view.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
+        view.isUserInteractionEnabled = isEnabled
         return view
     }
 
     func updateUIView(_ uiView: UICalendarView, context: Context) {
+        _ = refreshToken
         uiView.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
+        uiView.isUserInteractionEnabled = isEnabled
         context.coordinator.diaryCountProvider = diaryCountProvider
         let selection = uiView.selectionBehavior as? UICalendarSelectionSingleDate
         let components = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
