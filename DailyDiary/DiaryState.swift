@@ -34,7 +34,6 @@ final class DiaryState: ObservableObject {
             selectedFiles = []
             selectedFileStatus = "保存先未選択"
             selectedFileURL = nil
-            alertMessage = "保存先が選択されていません。"
             return
         }
         if createIfMissing {

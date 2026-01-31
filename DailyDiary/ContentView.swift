@@ -47,9 +47,11 @@ struct ContentView: View {
         .onAppear {
             diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
             applyNavigationTitleColor()
+            presentSpacePickerIfNeeded()
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
             diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
+            presentSpacePickerIfNeeded()
         }
         .onChange(of: editorTextColor) { _, _ in
             applyNavigationTitleColor()
@@ -216,6 +218,14 @@ struct ContentView: View {
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
         UINavigationBar.appearance().compactAppearance = appearance
+    }
+
+    private func presentSpacePickerIfNeeded() {
+        guard spaceManager.spaceURL == nil else {
+            return
+        }
+        showNavigator = true
+        showSpacePicker = true
     }
 }
 
