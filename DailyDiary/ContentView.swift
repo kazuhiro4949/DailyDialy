@@ -132,12 +132,21 @@ struct ContentView: View {
                 }
                 .padding(.vertical, 8)
             }
+            .ignoresSafeArea(.container, edges: .vertical)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showEditorSettings = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                }
+                ToolbarSpacer(.flexible, placement: .primaryAction)
                 ToolbarItem(placement: .principal) {
                     Text(editorTitle)
                         .foregroundStyle(editorTextColor)
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
@@ -145,32 +154,29 @@ struct ContentView: View {
                     } label: {
                         Image(systemName: "calendar")
                     }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    HStack(spacing: 8) {
-                        Button {
-                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                            diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        } label: {
-                            Image(systemName: "chevron.left")
-                        }
-                        Button {
-                            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                            diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                            diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        } label: {
-                            Image(systemName: "chevron.right")
-                        }
-                        .disabled(Calendar.current.startOfDay(for: diaryState.selectedDate) >= Calendar.current.startOfDay(for: Date()))
+                    Button("今日") {
+                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+                ToolbarItemGroup(placement: .primaryAction) {
                     Button {
-                        showEditorSettings = true
+                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     } label: {
-                        Image(systemName: "slider.horizontal.3")
+                        Image(systemName: "chevron.left")
                     }
+                    Button {
+                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                        diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .disabled(Calendar.current.startOfDay(for: diaryState.selectedDate) >= Calendar.current.startOfDay(for: Date()))
                 }
             }
         }
@@ -289,9 +295,12 @@ private struct CalendarScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !isEditing {
-                    Button("今日へ") {
+                    Button {
                         onSelectToday()
+                    } label: {
+                        Image(systemName: "calendar.badge.clock")
                     }
+                    .accessibilityLabel("今日へ")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
