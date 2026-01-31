@@ -62,13 +62,13 @@ final class DiaryState: ObservableObject {
     func handleDateSelection(_ date: Date, spaceURL: URL?) {
         selectedDate = date
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: false)
+        refreshFiles(in: spaceURL, createIfMissing: true)
     }
 
     func selectToday(spaceURL: URL?) {
         selectedDate = Date()
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: false)
+        refreshFiles(in: spaceURL, createIfMissing: true)
     }
 
     func loadSelectedFile() {
@@ -115,4 +115,5 @@ final class DiaryState: ObservableObject {
     func persistSelectedDate() {
         UserDefaults.standard.set(selectedDate, forKey: Self.selectedDateKey)
     }
+
 }

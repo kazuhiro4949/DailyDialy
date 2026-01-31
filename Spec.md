@@ -79,10 +79,7 @@ iPadOS / iOS / macOS（Mac Catalyst）対応の、
 DiarySpace/
   YYYY/
     MM/
-      DD/
-        YYYY-MM-DD.txt
-        YYYY-MM-DD_2.txt
-        YYYY-MM-DD_3.txt
+      YYYY-MM-DD.txt
 ```
 
 * 年/月/日は **必ず二桁**
@@ -97,8 +94,6 @@ DiarySpace/
 以下の形式のみを **日記ファイルとして扱う**：
 
 * `YYYY-MM-DD.txt`
-* `YYYY-MM-DD_2.txt`
-* `YYYY-MM-DD_3.txt` …
 
 ### 七・二 無視ルール
 
@@ -113,11 +108,7 @@ DiarySpace/
 * その日のファイルが存在しない場合
   → `YYYY-MM-DD.txt`
 * 存在する場合
-  → 最大番号 + 一 のファイルを作成
-  例：
-
-  * 既存：`YYYY-MM-DD.txt`
-  * 新規：`YYYY-MM-DD_2.txt`
+  → そのファイルを再利用（1日1ファイル）
 
 ---
 

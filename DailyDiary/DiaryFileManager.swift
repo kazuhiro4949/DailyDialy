@@ -10,97 +10,39 @@ import Foundation
 enum DiaryFileManager {
     static func createNextDiaryFile(for date: Date, in spaceURL: URL) -> URL? {
         withAccess(to: spaceURL) {
-            let dayFolderURL = try ensureDayFolder(for: date, in: spaceURL)
-            let nextURL = nextDiaryFileURL(for: date, in: dayFolderURL)
-            if !FileManager.default.fileExists(atPath: nextURL.path) {
-                FileManager.default.createFile(atPath: nextURL.path, contents: Data(), attributes: nil)
+            let fileURL = try ensureDayFile(for: date, in: spaceURL)
+            if !FileManager.default.fileExists(atPath: fileURL.path) {
+                FileManager.default.createFile(atPath: fileURL.path, contents: Data(), attributes: nil)
             }
-            return nextURL
+            return fileURL
         }
     }
 
     static func listDiaryFiles(for date: Date, in spaceURL: URL) -> [URL] {
-        let baseName = dateBaseName(for: date)
         return withAccess(to: spaceURL) {
-            let dayFolderURL = dayFolderURL(for: date, in: spaceURL)
-            let contents = try FileManager.default.contentsOfDirectory(
-                at: dayFolderURL,
-                includingPropertiesForKeys: nil
-            )
-            return contents
-                .filter { isDiaryFile($0.lastPathComponent, baseName: baseName) }
-                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            let fileURL = dayFileURL(for: date, in: spaceURL)
+            return FileManager.default.fileExists(atPath: fileURL.path) ? [fileURL] : []
         } ?? []
     }
 
-    private static func ensureDayFolder(for date: Date, in spaceURL: URL) throws -> URL {
-        let dayFolderURL = dayFolderURL(for: date, in: spaceURL)
-        try FileManager.default.createDirectory(at: dayFolderURL, withIntermediateDirectories: true)
-        return dayFolderURL
+    private static func ensureDayFile(for date: Date, in spaceURL: URL) throws -> URL {
+        let monthFolderURL = monthFolderURL(for: date, in: spaceURL)
+        try FileManager.default.createDirectory(at: monthFolderURL, withIntermediateDirectories: true)
+        return dayFileURL(for: date, in: spaceURL)
     }
 
-    private static func dayFolderURL(for date: Date, in spaceURL: URL) -> URL {
-        let (year, month, day) = dateComponents(for: date)
+    private static func monthFolderURL(for date: Date, in spaceURL: URL) -> URL {
+        let (year, month, _) = dateComponents(for: date)
         return spaceURL
             .appendingPathComponent(year, isDirectory: true)
             .appendingPathComponent(month, isDirectory: true)
-            .appendingPathComponent(day, isDirectory: true)
     }
 
-    private static func nextDiaryFileURL(for date: Date, in dayFolderURL: URL) -> URL {
+    private static func dayFileURL(for date: Date, in spaceURL: URL) -> URL {
         let baseName = dateBaseName(for: date)
-        let maxIndex = existingMaxIndex(in: dayFolderURL, baseName: baseName)
-        let fileName: String
-        if maxIndex == 0 {
-            fileName = "\(baseName).txt"
-        } else {
-            fileName = "\(baseName)_\(maxIndex + 1).txt"
-        }
-        return dayFolderURL.appendingPathComponent(fileName)
-    }
-
-    private static func existingMaxIndex(in dayFolderURL: URL, baseName: String) -> Int {
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: dayFolderURL,
-            includingPropertiesForKeys: nil
-        ) else {
-            return 0
-        }
-        var maxIndex = 0
-        for fileURL in contents {
-            let name = fileURL.lastPathComponent
-            guard let index = diaryIndexIfMatch(name, baseName: baseName) else {
-                continue
-            }
-            maxIndex = max(maxIndex, index)
-        }
-        return maxIndex
-    }
-
-    private static func diaryIndexIfMatch(_ fileName: String, baseName: String) -> Int? {
-        guard fileName.hasPrefix(baseName) else {
-            return nil
-        }
-        guard fileName.hasSuffix(".txt") else {
-            return nil
-        }
-        let withoutExt = String(fileName.dropLast(4))
-        if withoutExt == baseName {
-            return 1
-        }
-        let suffix = withoutExt.dropFirst(baseName.count)
-        guard suffix.hasPrefix("_") else {
-            return nil
-        }
-        let numberString = suffix.dropFirst()
-        guard let number = Int(numberString), number >= 2 else {
-            return nil
-        }
-        return number
-    }
-
-    private static func isDiaryFile(_ fileName: String, baseName: String) -> Bool {
-        diaryIndexIfMatch(fileName, baseName: baseName) != nil
+        let fileName = "\(baseName).txt"
+        return monthFolderURL(for: date, in: spaceURL)
+            .appendingPathComponent(fileName)
     }
 
     private static func dateBaseName(for date: Date) -> String {

@@ -43,7 +43,7 @@ struct ContentView: View {
                         fontSize: editorFontSize,
                         lineSpacing: editorLineSpacing,
                         textColor: editorTextColor,
-                        isEditable: diaryState.selectedFileURL != nil
+                        isEditable: true
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
