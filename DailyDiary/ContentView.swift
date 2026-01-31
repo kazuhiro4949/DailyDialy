@@ -41,7 +41,10 @@ struct ContentView: View {
                 fontSize: $editorFontSize,
                 lineSpacing: $editorLineSpacing,
                 textColor: $editorTextColor,
-                backgroundColor: $editorBackgroundColor
+                backgroundColor: $editorBackgroundColor,
+                onDismiss: {
+                    applyNavigationTitleColor()
+                }
             )
         }
         .onAppear {
@@ -54,6 +57,9 @@ struct ContentView: View {
             presentSpacePickerIfNeeded()
         }
         .onChange(of: editorTextColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: editorBackgroundColor) { _, _ in
             applyNavigationTitleColor()
         }
         .onChange(of: diaryState.selectedDate) { _, _ in
@@ -205,6 +211,12 @@ struct ContentView: View {
                 }
             )
         }
+        .onAppear {
+            applyDefaultNavigationAppearance()
+        }
+        .onDisappear {
+            applyNavigationTitleColor()
+        }
     }
 
     private var diaryCountProvider: (Date) -> Int {
@@ -218,10 +230,23 @@ struct ContentView: View {
 
     private func applyNavigationTitleColor() {
         let textColor = UIColor(editorTextColor)
+        let backgroundColor = UIColor(editorBackgroundColor)
         let appearance = UINavigationBarAppearance()
-        appearance.configureWithTransparentBackground()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = backgroundColor
+        appearance.shadowColor = .clear
         appearance.titleTextAttributes = [.foregroundColor: textColor]
         appearance.largeTitleTextAttributes = [.foregroundColor: textColor]
+        UINavigationBar.appearance().standardAppearance = appearance
+        UINavigationBar.appearance().scrollEdgeAppearance = appearance
+        UINavigationBar.appearance().compactAppearance = appearance
+    }
+
+    private func applyDefaultNavigationAppearance() {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.titleTextAttributes = [.foregroundColor: UIColor.label]
+        appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
         UINavigationBar.appearance().compactAppearance = appearance
