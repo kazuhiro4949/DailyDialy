@@ -56,6 +56,7 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
+                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL)
                         showNavigator = true
                     } label: {
                         Image(systemName: "calendar")
@@ -79,11 +80,11 @@ struct ContentView: View {
             )
         }
         .onAppear {
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
             applyNavigationTitleColor()
         }
         .onChange(of: spaceManager.spaceURL) { _, _ in
-            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: true)
+            diaryState.refreshFiles(in: spaceManager.spaceURL, createIfMissing: false)
         }
         .onChange(of: editorTextColor) { _, _ in
             applyNavigationTitleColor()
@@ -98,7 +99,7 @@ struct ContentView: View {
             diaryState.loadSelectedFile()
         }
         .onChange(of: diaryState.editorText) { _, _ in
-            diaryState.saveEditorText()
+            diaryState.saveEditorText(in: spaceManager.spaceURL)
         }
         .sheet(isPresented: $showNavigator) {
             NavigationStack {

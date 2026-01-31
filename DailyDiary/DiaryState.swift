@@ -56,19 +56,30 @@ final class DiaryState: ObservableObject {
     }
 
     func createSelectedDateFile(in spaceURL: URL?) {
-        refreshFiles(in: spaceURL, createIfMissing: true)
+        guard let spaceURL else {
+            alertMessage = "保存先が選択されていません。"
+            return
+        }
+        guard let createdURL = DiaryFileManager.createNextDiaryFile(for: selectedDate, in: spaceURL) else {
+            selectedFileStatus = "作成失敗"
+            alertMessage = "ファイルの作成に失敗しました。"
+            return
+        }
+        selectedFileURL = createdURL
+        saveEditorText(in: spaceURL)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
     func handleDateSelection(_ date: Date, spaceURL: URL?) {
         selectedDate = date
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
     func selectToday(spaceURL: URL?) {
         selectedDate = Date()
         persistSelectedDate()
-        refreshFiles(in: spaceURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, createIfMissing: false)
     }
 
     func loadSelectedFile() {
@@ -93,7 +104,7 @@ final class DiaryState: ObservableObject {
         }
     }
 
-    func saveEditorText() {
+    func saveEditorText(in spaceURL: URL?) {
         guard let selectedFileURL else {
             return
         }
@@ -114,6 +125,30 @@ final class DiaryState: ObservableObject {
 
     func persistSelectedDate() {
         UserDefaults.standard.set(selectedDate, forKey: Self.selectedDateKey)
+    }
+
+    func removeEmptySelectedFile(in spaceURL: URL?) {
+        guard let selectedFileURL else {
+            return
+        }
+        let trimmed = editorText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty else {
+            return
+        }
+        let didStart = selectedFileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStart {
+                selectedFileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        do {
+            try FileManager.default.removeItem(at: selectedFileURL)
+            editorText = ""
+            editorStatus = "ファイル未選択"
+            refreshFiles(in: spaceURL, createIfMissing: false)
+        } catch {
+            alertMessage = "空のファイル削除に失敗しました。"
+        }
     }
 
 }
