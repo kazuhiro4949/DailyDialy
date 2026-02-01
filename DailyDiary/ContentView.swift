@@ -18,10 +18,11 @@ struct ContentView: View {
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
     @State private var calendarHeight: CGFloat = 0
-    @State private var editorFontSize: Double = 24
+    @State private var editorFontSize: Double = 20
     @State private var editorLineSpacing: Double = 4
     @State private var editorTextColor: Color = .primary
     @State private var editorBackgroundColor: Color = .clear
+    @State private var editorHorizontalPadding: Double = 80
 
     private var editorTitle: String {
         let formatter = DateFormatter()
@@ -42,6 +43,7 @@ struct ContentView: View {
                 lineSpacing: $editorLineSpacing,
                 textColor: $editorTextColor,
                 backgroundColor: $editorBackgroundColor,
+                horizontalPadding: $editorHorizontalPadding,
                 onDismiss: {
                     applyNavigationTitleColor()
                 }
@@ -126,16 +128,15 @@ struct ContentView: View {
                 editorBackgroundColor
                     .ignoresSafeArea()
                     .foregroundStyle(editorTextColor)
-                VStack(alignment: .leading, spacing: 8) {
-                    EditorTextView(
-                        text: $diaryState.editorText,
-                        fontSize: editorFontSize,
-                        lineSpacing: editorLineSpacing,
-                        textColor: editorTextColor,
-                        isEditable: true
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
+                EditorTextView(
+                    text: $diaryState.editorText,
+                    fontSize: editorFontSize,
+                    lineSpacing: editorLineSpacing,
+                    textColor: editorTextColor,
+                    extraHorizontalInset: editorHorizontalPadding,
+                    isEditable: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.vertical, 8)
             }
             .ignoresSafeArea(.container, edges: .vertical)
@@ -227,6 +228,7 @@ struct ContentView: View {
             return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL, accessURL: spaceManager.scopeURL).count
         }
     }
+
 
     private func applyNavigationTitleColor() {
         let textColor = UIColor(editorTextColor)

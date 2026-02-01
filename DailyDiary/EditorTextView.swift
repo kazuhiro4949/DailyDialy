@@ -13,6 +13,7 @@ struct EditorTextView: UIViewRepresentable {
     let fontSize: Double
     let lineSpacing: Double
     let textColor: Color
+    let extraHorizontalInset: Double
     let isEditable: Bool
 
     func makeUIView(context: Context) -> UITextView {
@@ -20,7 +21,7 @@ struct EditorTextView: UIViewRepresentable {
         textView.backgroundColor = .clear
         textView.isScrollEnabled = true
         textView.alwaysBounceVertical = true
-        textView.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 24, right: 16)
+        textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
         textView.contentInset = .zero
         textView.scrollIndicatorInsets = textView.textContainerInset
@@ -36,6 +37,10 @@ struct EditorTextView: UIViewRepresentable {
         uiView.isSelectable = isEditable
         uiView.font = UIFont.systemFont(ofSize: fontSize)
         uiView.textColor = UIColor(textColor)
+        if let readable = uiView as? ReadableTextView {
+            readable.extraHorizontalInset = CGFloat(extraHorizontalInset)
+            readable.setNeedsLayout()
+        }
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = lineSpacing
@@ -69,12 +74,20 @@ struct EditorTextView: UIViewRepresentable {
 }
 
 private final class ReadableTextView: UITextView {
+    var extraHorizontalInset: CGFloat = 0
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let readableFrame = readableContentGuide.layoutFrame
         let horizontalInset = max(16, (bounds.width - readableFrame.width) / 2)
         let verticalInset = max(16, (bounds.height - readableFrame.height) / 2)
-        let newInsets = UIEdgeInsets(top: verticalInset, left: horizontalInset, bottom: verticalInset, right: horizontalInset)
+        let adjustedHorizontal = horizontalInset + extraHorizontalInset
+        let newInsets = UIEdgeInsets(
+            top: verticalInset,
+            left: adjustedHorizontal,
+            bottom: verticalInset,
+            right: adjustedHorizontal
+        )
         if textContainerInset != newInsets {
             textContainerInset = newInsets
             scrollIndicatorInsets = .zero

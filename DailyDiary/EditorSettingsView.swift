@@ -13,12 +13,14 @@ struct EditorSettingsView: View {
     @Binding var lineSpacing: Double
     @Binding var textColor: Color
     @Binding var backgroundColor: Color
+    @Binding var horizontalPadding: Double
     let onDismiss: () -> Void
     @Environment(\.dismiss) private var dismiss
     private let defaultFontSize: Double = 24
     private let defaultLineSpacing: Double = 4
     private let defaultTextColor: Color = .primary
     private let defaultBackgroundColor: Color = .clear
+    private let defaultHorizontalPadding: Double = 80
     private let presets: [ColorPreset] = {
         let palettes: [ColorPalette] = [
             ColorPalette(
@@ -112,6 +114,19 @@ struct EditorSettingsView: View {
                 Section("背景") {
                     ColorPicker("背景色", selection: $backgroundColor, supportsOpacity: false)
                 }
+                Section("横幅") {
+                    HStack {
+                        Text("内側余白")
+                        Spacer()
+                        Text(String(format: "%.0f", horizontalPadding))
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(
+                        value: $horizontalPadding,
+                        in: 0...200,
+                        step: 2
+                    )
+                }
                 Section("行間") {
                     HStack {
                         Text("行間")
@@ -130,6 +145,7 @@ struct EditorSettingsView: View {
                         lineSpacing = defaultLineSpacing
                         textColor = defaultTextColor
                         backgroundColor = defaultBackgroundColor
+                        horizontalPadding = defaultHorizontalPadding
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
