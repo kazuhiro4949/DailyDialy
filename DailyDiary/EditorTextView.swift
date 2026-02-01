@@ -75,13 +75,15 @@ struct EditorTextView: UIViewRepresentable {
 
 private final class ReadableTextView: UITextView {
     var extraHorizontalInset: CGFloat = 0
+    private let minContentWidth: CGFloat = 200
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let readableFrame = readableContentGuide.layoutFrame
         let horizontalInset = max(16, (bounds.width - readableFrame.width) / 2)
         let verticalInset = max(16, (bounds.height - readableFrame.height) / 2)
-        let adjustedHorizontal = horizontalInset + extraHorizontalInset
+        let maxInset = max(16, (bounds.width - minContentWidth) / 2)
+        let adjustedHorizontal = min(horizontalInset + extraHorizontalInset, maxInset)
         let newInsets = UIEdgeInsets(
             top: verticalInset,
             left: adjustedHorizontal,
