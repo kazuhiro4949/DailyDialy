@@ -25,6 +25,7 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
+    @State private var navigationRefreshToken = UUID()
 
     private var editorTitle: String {
         localizedLongDate(diaryState.selectedDate)
@@ -256,6 +257,7 @@ struct ContentView: View {
                 }
             }
         }
+        .id(navigationRefreshToken)
     }
 
     private var calendarSheet: some View {
@@ -311,6 +313,9 @@ struct ContentView: View {
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
         UINavigationBar.appearance().compactAppearance = appearance
+        DispatchQueue.main.async {
+            navigationRefreshToken = UUID()
+        }
     }
 
     private func applyDefaultNavigationAppearance() {
