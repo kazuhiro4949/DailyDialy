@@ -14,6 +14,7 @@ struct EditorSettingsView: View {
     @Binding var textColor: Color
     @Binding var backgroundColor: Color
     @Binding var horizontalPadding: Double
+    @Binding var useSystemColors: Bool
     let onDismiss: () -> Void
     @Environment(\.dismiss) private var dismiss
     private let defaultFontSize: Double = 24
@@ -64,13 +65,14 @@ struct EditorSettingsView: View {
                         name: "\(palette.name) \(color.name)",
                         text: Color(hex: textHex),
                         background: Color(hex: color.hex),
-                        displayText: Color(hex: textHex)
+                        displayText: Color(hex: textHex),
+                        isSystem: false
                     )
                 )
             }
         }
-        items.append(ColorPreset(name: "White / Black", text: .white, background: .black, displayText: .white))
-        items.append(ColorPreset(name: "System", text: .primary, background: Color(.systemBackground), displayText: .primary))
+        items.append(ColorPreset(name: "White / Black", text: .white, background: .black, displayText: .white, isSystem: false))
+        items.append(ColorPreset(name: "System", text: .primary, background: Color(.systemBackground), displayText: .primary, isSystem: true))
         return items
     }()
 
@@ -84,6 +86,7 @@ struct EditorSettingsView: View {
                     ) {
                         ForEach(presets) { preset in
                             Button {
+                                useSystemColors = preset.isSystem
                                 textColor = preset.text
                                 backgroundColor = preset.background
                             } label: {
@@ -110,9 +113,15 @@ struct EditorSettingsView: View {
                     }
                     Slider(value: $fontSize, in: 14...32, step: 1)
                     ColorPicker("色", selection: $textColor, supportsOpacity: false)
+                        .onChange(of: textColor) { _, _ in
+                            useSystemColors = false
+                        }
                 }
                 Section("背景") {
                     ColorPicker("背景色", selection: $backgroundColor, supportsOpacity: false)
+                        .onChange(of: backgroundColor) { _, _ in
+                            useSystemColors = false
+                        }
                 }
                 Section("横幅") {
                     HStack {
@@ -146,6 +155,7 @@ struct EditorSettingsView: View {
                         textColor = defaultTextColor
                         backgroundColor = defaultBackgroundColor
                         horizontalPadding = defaultHorizontalPadding
+                        useSystemColors = false
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -180,6 +190,7 @@ private struct ColorPreset: Identifiable {
     let text: Color
     let background: Color
     let displayText: Color
+    let isSystem: Bool
 }
 
 private struct PaletteColor {

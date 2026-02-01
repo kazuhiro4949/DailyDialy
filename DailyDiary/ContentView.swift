@@ -18,14 +18,49 @@ struct ContentView: View {
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
     @State private var calendarHeight: CGFloat = 0
-    @State private var editorFontSize: Double = 20
-    @State private var editorLineSpacing: Double = 4
-    @State private var editorTextColor: Color = .primary
-    @State private var editorBackgroundColor: Color = .clear
-    @State private var editorHorizontalPadding: Double = 80
+    @AppStorage(EditorSettingsKeys.fontSize) private var editorFontSize: Double = 20
+    @AppStorage(EditorSettingsKeys.lineSpacing) private var editorLineSpacing: Double = 4
+    @AppStorage(EditorSettingsKeys.textColor) private var storedTextColor: String = ""
+    @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
+    @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
+    @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
 
     private var editorTitle: String {
         localizedLongDate(diaryState.selectedDate)
+    }
+
+    private var editorTextColor: Color {
+        if useSystemEditorColors {
+            return .primary
+        }
+        return Color.fromRGBAString(storedTextColor) ?? .primary
+    }
+
+    private var editorBackgroundColor: Color {
+        if useSystemEditorColors {
+            return Color(.systemBackground)
+        }
+        return Color.fromRGBAString(storedBackgroundColor) ?? .clear
+    }
+
+    private var textColorBinding: Binding<Color> {
+        Binding(
+            get: { editorTextColor },
+            set: { newValue in
+                storedTextColor = newValue.rgbaString
+                useSystemEditorColors = false
+            }
+        )
+    }
+
+    private var backgroundColorBinding: Binding<Color> {
+        Binding(
+            get: { editorBackgroundColor },
+            set: { newValue in
+                storedBackgroundColor = newValue.rgbaString
+                useSystemEditorColors = false
+            }
+        )
     }
 
     init() {
@@ -38,9 +73,10 @@ struct ContentView: View {
             EditorSettingsView(
                 fontSize: $editorFontSize,
                 lineSpacing: $editorLineSpacing,
-                textColor: $editorTextColor,
-                backgroundColor: $editorBackgroundColor,
+                textColor: textColorBinding,
+                backgroundColor: backgroundColorBinding,
                 horizontalPadding: $editorHorizontalPadding,
+                useSystemColors: $useSystemEditorColors,
                 onDismiss: {
                     applyNavigationTitleColor()
                 }
@@ -59,6 +95,15 @@ struct ContentView: View {
             applyNavigationTitleColor()
         }
         .onChange(of: editorBackgroundColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: storedTextColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: storedBackgroundColor) { _, _ in
+            applyNavigationTitleColor()
+        }
+        .onChange(of: useSystemEditorColors) { _, _ in
             applyNavigationTitleColor()
         }
         .onChange(of: diaryState.selectedDate) { _, _ in
@@ -251,12 +296,42 @@ struct ContentView: View {
         UINavigationBar.appearance().compactAppearance = appearance
     }
 
+
     private func presentSpacePickerIfNeeded() {
         guard spaceManager.spaceURL == nil else {
             return
         }
         showNavigator = true
         showSpacePicker = true
+    }
+}
+
+private enum EditorSettingsKeys {
+    static let fontSize = "EditorSettings.fontSize"
+    static let lineSpacing = "EditorSettings.lineSpacing"
+    static let textColor = "EditorSettings.textColor"
+    static let backgroundColor = "EditorSettings.backgroundColor"
+    static let horizontalPadding = "EditorSettings.horizontalPadding"
+    static let useSystemColors = "EditorSettings.useSystemColors"
+}
+
+private extension Color {
+    var rgbaString: String {
+        let uiColor = UIColor(self)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return "\(r),\(g),\(b),\(a)"
+    }
+
+    static func fromRGBAString(_ value: String) -> Color? {
+        let parts = value.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 4 else {
+            return nil
+        }
+        return Color(red: parts[0], green: parts[1], blue: parts[2], opacity: parts[3])
     }
 }
 
