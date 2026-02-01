@@ -12,6 +12,7 @@ struct EditorTextView: UIViewRepresentable {
     @Binding var text: String
     let fontSize: Double
     let lineSpacing: Double
+    let fontName: String
     let textColor: Color
     let extraHorizontalInset: Double
     let isEditable: Bool
@@ -35,7 +36,7 @@ struct EditorTextView: UIViewRepresentable {
         }
         uiView.isEditable = isEditable
         uiView.isSelectable = isEditable
-        uiView.font = UIFont.systemFont(ofSize: fontSize)
+        uiView.font = editorFont(size: fontSize)
         uiView.textColor = UIColor(textColor)
         if let readable = uiView as? ReadableTextView {
             readable.extraHorizontalInset = CGFloat(extraHorizontalInset)
@@ -44,8 +45,9 @@ struct EditorTextView: UIViewRepresentable {
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = lineSpacing
+        let font = editorFont(size: fontSize)
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: fontSize),
+            .font: font,
             .foregroundColor: UIColor(textColor),
             .paragraphStyle: paragraphStyle
         ]
@@ -58,6 +60,13 @@ struct EditorTextView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
+    }
+
+    private func editorFont(size: Double) -> UIFont {
+        if let custom = UIFont(name: fontName, size: size) {
+            return custom
+        }
+        return UIFont.systemFont(ofSize: size)
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {

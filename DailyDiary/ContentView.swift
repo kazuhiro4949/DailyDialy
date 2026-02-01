@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var calendarHeight: CGFloat = 0
     @AppStorage(EditorSettingsKeys.fontSize) private var editorFontSize: Double = 20
     @AppStorage(EditorSettingsKeys.lineSpacing) private var editorLineSpacing: Double = 4
+    @AppStorage(EditorSettingsKeys.fontName) private var editorFontName: String = "Hiragino Sans"
     @AppStorage(EditorSettingsKeys.textColor) private var storedTextColor: String = ""
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
@@ -73,6 +74,14 @@ struct ContentView: View {
                 applyEditorObservers(editorScreen)
             )
         )
+        .onAppear {
+            for family in UIFont.familyNames.sorted() {
+                print(family)
+                for name in UIFont.fontNames(forFamilyName: family) {
+                    print("  \(name)")
+                }
+            }
+        }
     }
 
     private func applyEditorSheets<Content: View>(_ content: Content) -> some View {
@@ -81,6 +90,7 @@ struct ContentView: View {
                 EditorSettingsView(
                     fontSize: $editorFontSize,
                     lineSpacing: $editorLineSpacing,
+                fontName: $editorFontName,
                     textColor: textColorBinding,
                     backgroundColor: backgroundColorBinding,
                     horizontalPadding: $editorHorizontalPadding,
@@ -190,6 +200,7 @@ struct ContentView: View {
                     text: $diaryState.editorText,
                     fontSize: editorFontSize,
                     lineSpacing: editorLineSpacing,
+                        fontName: editorFontName,
                     textColor: editorTextColor,
                     extraHorizontalInset: editorHorizontalPadding,
                     isEditable: true
@@ -325,6 +336,7 @@ struct ContentView: View {
 private enum EditorSettingsKeys {
     static let fontSize = "EditorSettings.fontSize"
     static let lineSpacing = "EditorSettings.lineSpacing"
+    static let fontName = "EditorSettings.fontName"
     static let textColor = "EditorSettings.textColor"
     static let backgroundColor = "EditorSettings.backgroundColor"
     static let horizontalPadding = "EditorSettings.horizontalPadding"

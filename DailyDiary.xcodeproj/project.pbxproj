@@ -29,9 +29,22 @@
 		30930D112F24942D003A8F8E /* DailyDiaryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DailyDiaryUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		3097C28E2F2F474000D412A9 /* Exceptions for "DailyDiary" folder in "DailyDiary" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 30930CF92F24942B003A8F8E /* DailyDiary */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		30930CFC2F24942B003A8F8E /* DailyDiary */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				3097C28E2F2F474000D412A9 /* Exceptions for "DailyDiary" folder in "DailyDiary" target */,
+			);
 			path = DailyDiary;
 			sourceTree = "<group>";
 		};
@@ -43,6 +56,11 @@
 		30930D142F24942D003A8F8E /* DailyDiaryUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = DailyDiaryUITests;
+			sourceTree = "<group>";
+		};
+		3097C2862F2F46FA00D412A9 /* fonts */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = fonts;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -75,6 +93,7 @@
 		30930CF12F24942B003A8F8E = {
 			isa = PBXGroup;
 			children = (
+				3097C2862F2F46FA00D412A9 /* fonts */,
 				30930CFC2F24942B003A8F8E /* DailyDiary */,
 				30930D0A2F24942D003A8F8E /* DailyDiaryTests */,
 				30930D142F24942D003A8F8E /* DailyDiaryUITests */,
@@ -109,6 +128,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				30930CFC2F24942B003A8F8E /* DailyDiary */,
+				3097C2862F2F46FA00D412A9 /* fonts */,
 			);
 			name = DailyDiary;
 			packageProductDependencies = (
@@ -400,6 +420,7 @@
 				DEVELOPMENT_TEAM = R33Y42SDDR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DailyDiary/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -432,6 +453,7 @@
 				DEVELOPMENT_TEAM = R33Y42SDDR;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DailyDiary/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

@@ -11,6 +11,7 @@ import UIKit
 struct EditorSettingsView: View {
     @Binding var fontSize: Double
     @Binding var lineSpacing: Double
+    @Binding var fontName: String
     @Binding var textColor: Color
     @Binding var backgroundColor: Color
     @Binding var horizontalPadding: Double
@@ -19,6 +20,7 @@ struct EditorSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     private let defaultFontSize: Double = 24
     private let defaultLineSpacing: Double = 4
+    private let defaultFontName: String = "Hiragino Sans"
     private let defaultTextColor: Color = .primary
     private let defaultBackgroundColor: Color = .clear
     private let defaultHorizontalPadding: Double = 80
@@ -105,6 +107,11 @@ struct EditorSettingsView: View {
                     }
                 }
                 Section("フォント") {
+                    Picker("フォント", selection: $fontName) {
+                        ForEach(EditorFont.allCases) { font in
+                            Text(font.displayName).tag(font.name)
+                        }
+                    }
                     HStack {
                         Text("サイズ")
                         Spacer()
@@ -152,6 +159,7 @@ struct EditorSettingsView: View {
                     Button("デフォルト") {
                         fontSize = defaultFontSize
                         lineSpacing = defaultLineSpacing
+                        fontName = defaultFontName
                         textColor = defaultTextColor
                         backgroundColor = defaultBackgroundColor
                         horizontalPadding = defaultHorizontalPadding
@@ -181,6 +189,26 @@ struct EditorSettingsView: View {
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
         UINavigationBar.appearance().compactAppearance = appearance
+    }
+}
+
+private enum EditorFont: String, CaseIterable, Identifiable {
+    case hiraginoGothic = "Hiragino Sans"
+    case hiraginoMincho = "Hiragino Mincho ProN"
+    case kleeOne = "KleeOne-Regular"
+
+    var id: String { rawValue }
+    var name: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .hiraginoGothic:
+            return "ヒラギノゴシック"
+        case .hiraginoMincho:
+            return "ヒラギノ明朝"
+        case .kleeOne:
+            return "KleeOne-Regular"
+        }
     }
 }
 
