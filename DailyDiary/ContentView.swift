@@ -68,100 +68,116 @@ struct ContentView: View {
     }
 
     var body: some View {
-        editorScreen
-        .sheet(isPresented: $showEditorSettings) {
-            EditorSettingsView(
-                fontSize: $editorFontSize,
-                lineSpacing: $editorLineSpacing,
-                textColor: textColorBinding,
-                backgroundColor: backgroundColorBinding,
-                horizontalPadding: $editorHorizontalPadding,
-                useSystemColors: $useSystemEditorColors,
-                onDismiss: {
-                    applyNavigationTitleColor()
-                }
+        applyEditorAlerts(
+            applyEditorSheets(
+                applyEditorObservers(editorScreen)
             )
-        }
-        .onAppear {
-            diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
-            applyNavigationTitleColor()
-            presentSpacePickerIfNeeded()
-        }
-        .onChange(of: spaceManager.spaceURL) { _, _ in
-            diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
-            presentSpacePickerIfNeeded()
-        }
-        .onChange(of: editorTextColor) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: editorBackgroundColor) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: storedTextColor) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: storedBackgroundColor) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: useSystemEditorColors) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: diaryState.selectedDate) { _, _ in
-            applyNavigationTitleColor()
-        }
-        .onChange(of: diaryState.selectedDate) { _, _ in
-            diaryState.persistSelectedDate()
-        }
-        .onChange(of: diaryState.selectedFileURL) { _, _ in
-            diaryState.loadSelectedFile(accessURL: spaceManager.scopeURL)
-        }
-        .onChange(of: diaryState.editorText) { _, _ in
-            diaryState.saveEditorText(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-        }
-        .sheet(isPresented: $showNavigator) {
-            calendarSheet
-        }
-        .alert("確認", isPresented: Binding(
-            get: { spaceManager.confirmMessage != nil },
-            set: { isPresented in
-                if !isPresented {
+        )
+    }
+
+    private func applyEditorSheets<Content: View>(_ content: Content) -> some View {
+        content
+            .sheet(isPresented: $showEditorSettings) {
+                EditorSettingsView(
+                    fontSize: $editorFontSize,
+                    lineSpacing: $editorLineSpacing,
+                    textColor: textColorBinding,
+                    backgroundColor: backgroundColorBinding,
+                    horizontalPadding: $editorHorizontalPadding,
+                    useSystemColors: $useSystemEditorColors,
+                    onDismiss: {
+                        applyNavigationTitleColor()
+                    }
+                )
+            }
+            .sheet(isPresented: $showNavigator) {
+                calendarSheet
+            }
+    }
+
+    private func applyEditorObservers<Content: View>(_ content: Content) -> some View {
+        content
+            .onAppear {
+                diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
+                applyNavigationTitleColor()
+                presentSpacePickerIfNeeded()
+            }
+            .onChange(of: spaceManager.spaceURL) { _, _ in
+                diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
+                presentSpacePickerIfNeeded()
+            }
+            .onChange(of: editorTextColor) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: editorBackgroundColor) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: storedTextColor) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: storedBackgroundColor) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: useSystemEditorColors) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: diaryState.selectedDate) { _, _ in
+                applyNavigationTitleColor()
+            }
+            .onChange(of: diaryState.selectedDate) { _, _ in
+                diaryState.persistSelectedDate()
+            }
+            .onChange(of: diaryState.selectedFileURL) { _, _ in
+                diaryState.loadSelectedFile(accessURL: spaceManager.scopeURL)
+            }
+            .onChange(of: diaryState.editorText) { _, _ in
+                diaryState.saveEditorText(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            }
+    }
+
+    private func applyEditorAlerts<Content: View>(_ content: Content) -> some View {
+        content
+            .alert("確認", isPresented: Binding(
+                get: { spaceManager.confirmMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        spaceManager.cancelPendingFolderSelection()
+                    }
+                }
+            )) {
+                Button("作成", role: .none) {
+                    spaceManager.confirmPendingFolderSelection()
+                }
+                Button("キャンセル", role: .cancel) {
                     spaceManager.cancelPendingFolderSelection()
                 }
+            } message: {
+                Text(spaceManager.confirmMessage ?? "")
             }
-        )) {
-            Button("作成", role: .none) {
-                spaceManager.confirmPendingFolderSelection()
-            }
-            Button("キャンセル", role: .cancel) {
-                spaceManager.cancelPendingFolderSelection()
-            }
-        } message: {
-            Text(spaceManager.confirmMessage ?? "")
-        }
-        .alert("保存先", isPresented: Binding(
-            get: { spaceManager.alertMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    spaceManager.alertMessage = nil
+            .alert("保存先", isPresented: Binding(
+                get: { spaceManager.alertMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        spaceManager.alertMessage = nil
+                    }
                 }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(spaceManager.alertMessage ?? "")
             }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(spaceManager.alertMessage ?? "")
-        }
-        .alert("エラー", isPresented: Binding(
-            get: { diaryState.alertMessage != nil },
-            set: { isPresented in
-                if !isPresented {
-                    diaryState.alertMessage = nil
+            .alert("エラー", isPresented: Binding(
+                get: { diaryState.alertMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        diaryState.alertMessage = nil
+                    }
                 }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(diaryState.alertMessage ?? "")
             }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(diaryState.alertMessage ?? "")
-        }
     }
 
     private var editorScreen: some View {
