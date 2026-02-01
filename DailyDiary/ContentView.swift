@@ -25,10 +25,7 @@ struct ContentView: View {
     @State private var editorHorizontalPadding: Double = 80
 
     private var editorTitle: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter.string(from: diaryState.selectedDate)
+        localizedLongDate(diaryState.selectedDate)
     }
 
     init() {
@@ -263,6 +260,23 @@ struct ContentView: View {
     }
 }
 
+private func preferredDateLocale() -> Locale {
+    let language = Locale.preferredLanguages.first ?? ""
+    if language.hasPrefix("ja") {
+        return Locale(identifier: "ja_JP")
+    }
+    return Locale.autoupdatingCurrent
+}
+
+private func localizedLongDate(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = preferredDateLocale()
+    formatter.calendar = Calendar.autoupdatingCurrent
+    formatter.dateStyle = .long
+    formatter.timeStyle = .none
+    return formatter.string(from: date)
+}
+
 private struct CalendarScreen: View {
     let spaceURL: URL?
     let accessURL: URL?
@@ -277,18 +291,6 @@ private struct CalendarScreen: View {
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
     let onDone: () -> Void
-    private static let titleFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter
-    }()
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .long
-        formatter.timeStyle = .none
-        return formatter
-    }()
     @State private var editMode: EditMode = .inactive
     @State private var selectedFileSelection: Set<URL> = []
     @State private var refreshToken = UUID()
@@ -318,7 +320,7 @@ private struct CalendarScreen: View {
             )
         }
         .environment(\.editMode, $editMode)
-        .navigationTitle(Self.titleFormatter.string(from: selectedDate))
+        .navigationTitle(localizedLongDate(selectedDate))
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !isEditing {

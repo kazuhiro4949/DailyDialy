@@ -22,6 +22,7 @@ struct CalendarView: UIViewRepresentable {
         view.delegate = context.coordinator
         view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
         view.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
+        view.locale = preferredCalendarLocale()
         view.isUserInteractionEnabled = isEnabled
         return view
     }
@@ -29,6 +30,7 @@ struct CalendarView: UIViewRepresentable {
     func updateUIView(_ uiView: UICalendarView, context: Context) {
         _ = refreshToken
         uiView.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
+        uiView.locale = preferredCalendarLocale()
         uiView.isUserInteractionEnabled = isEnabled
         context.coordinator.diaryCountProvider = diaryCountProvider
         let selection = uiView.selectionBehavior as? UICalendarSelectionSingleDate
@@ -118,6 +120,14 @@ struct CalendarView: UIViewRepresentable {
             }
         }
     }
+}
+
+private func preferredCalendarLocale() -> Locale {
+    let language = Locale.preferredLanguages.first ?? ""
+    if language.hasPrefix("ja") {
+        return Locale(identifier: "ja_JP")
+    }
+    return Locale.autoupdatingCurrent
 }
 
 private extension Date {
