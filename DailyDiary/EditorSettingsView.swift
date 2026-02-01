@@ -40,7 +40,6 @@ struct EditorSettingsView: View {
                 colors: [
                     PaletteColor(name: "#001731", hex: "#001731"),
                     PaletteColor(name: "#f0eae6", hex: "#f0eae6"),
-                    PaletteColor(name: "#d0ccc7", hex: "#d0ccc7"),
                     PaletteColor(name: "#b0a69d", hex: "#b0a69d"),
                     PaletteColor(name: "#3177ce", hex: "#3177ce")
                 ]
@@ -50,8 +49,6 @@ struct EditorSettingsView: View {
                 colors: [
                     PaletteColor(name: "#391E10", hex: "#391E10"),
                     PaletteColor(name: "#734128", hex: "#734128"),
-                    PaletteColor(name: "#C7A07A", hex: "#C7A07A"),
-                    PaletteColor(name: "#E2CEB1", hex: "#E2CEB1"),
                     PaletteColor(name: "#FDFCE8", hex: "#FDFCE8")
                 ]
             )
