@@ -12,6 +12,7 @@ import AppKit
 #endif
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSpacePicker = false
     @State private var showNavigator = false
     @State private var showEditorSettings = false
@@ -109,9 +110,15 @@ struct ContentView: View {
     private func applyEditorObservers<Content: View>(_ content: Content) -> some View {
         content
             .onAppear {
+                moveToToday()
                 diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
                 applyNavigationTitleColor()
                 presentSpacePickerIfNeeded()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    moveToToday()
+                }
             }
             .onChange(of: spaceManager.spaceURL) { _, _ in
                 diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
@@ -326,6 +333,11 @@ struct ContentView: View {
         UINavigationBar.appearance().standardAppearance = appearance
         UINavigationBar.appearance().scrollEdgeAppearance = appearance
         UINavigationBar.appearance().compactAppearance = appearance
+    }
+
+    private func moveToToday() {
+        diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+        applyNavigationTitleColor()
     }
 
 
