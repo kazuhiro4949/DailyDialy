@@ -44,12 +44,28 @@ final class SpaceManager: ObservableObject {
             return
         }
         guard folderURL.startAccessingSecurityScopedResource() else {
+            alertMessage = "選択したフォルダへのアクセス権が取得できませんでした。"
             return
         }
         defer { folderURL.stopAccessingSecurityScopedResource() }
+        if !FileManager.default.isWritableFile(atPath: folderURL.path) {
+            alertMessage = "選択したフォルダに書き込み権限がありません。別の場所を選んでください。"
+            return
+        }
 
         let spaceURL = folderURL.appendingPathComponent(diarySpaceFolderName, isDirectory: true)
         do {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: spaceURL.path, isDirectory: &isDirectory) {
+                guard isDirectory.boolValue else {
+                    alertMessage = "同名のファイルが存在します。別の場所を選んでください。"
+                    return
+                }
+                try saveBookmark(for: folderURL)
+                self.scopeURL = folderURL
+                self.spaceURL = spaceURL
+                return
+            }
             try FileManager.default.createDirectory(
                 at: spaceURL,
                 withIntermediateDirectories: true
@@ -59,7 +75,7 @@ final class SpaceManager: ObservableObject {
             self.spaceURL = spaceURL
         } catch {
             // Fail silently for MVP; UI can prompt again.
-            alertMessage = "スペースの作成に失敗しました。別の場所を選んでください。"
+            alertMessage = "スペースの作成に失敗しました: \(error.localizedDescription)"
         }
     }
 
@@ -85,7 +101,7 @@ final class SpaceManager: ObservableObject {
         do {
             let restoredURL = try URL(
                 resolvingBookmarkData: data,
-                options: [.withoutUI],
+                options: bookmarkResolveOptions(),
                 relativeTo: nil,
                 bookmarkDataIsStale: &isStale
             )
@@ -104,8 +120,24 @@ final class SpaceManager: ObservableObject {
     }
 
     private func saveBookmark(for url: URL) throws {
-        let data = try url.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
+        let data = try url.bookmarkData(options: bookmarkSaveOptions(), includingResourceValuesForKeys: nil, relativeTo: nil)
         UserDefaults.standard.set(data, forKey: bookmarkKey)
+    }
+
+    private func bookmarkSaveOptions() -> URL.BookmarkCreationOptions {
+#if targetEnvironment(macCatalyst)
+        return [.withSecurityScope]
+#else
+        return [.minimalBookmark]
+#endif
+    }
+
+    private func bookmarkResolveOptions() -> URL.BookmarkResolutionOptions {
+#if targetEnvironment(macCatalyst)
+        return [.withoutUI, .withSecurityScope]
+#else
+        return [.withoutUI]
+#endif
     }
 
     private func isInsideDiarySpace(_ url: URL) -> Bool {
