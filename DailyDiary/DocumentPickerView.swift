@@ -8,50 +8,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
-#if targetEnvironment(macCatalyst)
-import AppKit
-#endif
-
-#if targetEnvironment(macCatalyst)
-struct DocumentPickerView: NSViewControllerRepresentable {
-    let initialDirectory: URL?
-    let onPick: (URL?) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick)
-    }
-
-    func makeNSViewController(context: Context) -> NSViewController {
-        NSViewController()
-    }
-
-    func updateNSViewController(_ nsViewController: NSViewController, context: Context) {
-        guard !context.coordinator.didPresent else { return }
-        context.coordinator.didPresent = true
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = initialDirectory
-        panel.begin { response in
-            if response == .OK {
-                onPick(panel.url)
-            } else {
-                onPick(nil)
-            }
-        }
-    }
-
-    final class Coordinator: NSObject {
-        let onPick: (URL?) -> Void
-        var didPresent = false
-
-        init(onPick: @escaping (URL?) -> Void) {
-            self.onPick = onPick
-        }
-    }
-}
-#else
 
 struct DocumentPickerView: UIViewControllerRepresentable {
     let initialDirectory: URL?
@@ -91,4 +47,3 @@ struct DocumentPickerView: UIViewControllerRepresentable {
         }
     }
 }
-#endif
