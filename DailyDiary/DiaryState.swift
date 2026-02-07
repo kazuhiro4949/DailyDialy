@@ -56,17 +56,21 @@ final class DiaryState: ObservableObject {
         }
     }
 
-    func createSelectedDateFile(in spaceURL: URL?, accessURL: URL? = nil) {
+    func handleEditorTextChange(in spaceURL: URL?, accessURL: URL? = nil) {
         guard let spaceURL else {
-            alertMessage = "保存先が選択されていません。"
             return
         }
-        guard let createdURL = DiaryFileManager.createNextDiaryFile(for: selectedDate, in: spaceURL, accessURL: accessURL) else {
-            selectedFileStatus = "作成失敗"
-            alertMessage = "ファイルの作成に失敗しました。"
+        let trimmed = editorText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
             return
         }
-        selectedFileURL = createdURL
+        if selectedFileURL == nil {
+            guard let createdURL = DiaryFileManager.createNextDiaryFile(for: selectedDate, in: spaceURL, accessURL: accessURL) else {
+                alertMessage = "ファイルの作成に失敗しました。"
+                return
+            }
+            selectedFileURL = createdURL
+        }
         saveEditorText(in: spaceURL, accessURL: accessURL)
         refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
     }
@@ -97,7 +101,7 @@ final class DiaryState: ObservableObject {
         }
         selectedDate = previous
         persistSelectedDate()
-        refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
     }
 
     func goToNextDay(spaceURL: URL?, accessURL: URL? = nil) {
@@ -110,7 +114,7 @@ final class DiaryState: ObservableObject {
         }
         selectedDate = next
         persistSelectedDate()
-        refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: true)
+        refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
     }
 
     func loadSelectedFile(accessURL: URL? = nil) {
@@ -148,26 +152,6 @@ final class DiaryState: ObservableObject {
 
     func persistSelectedDate() {
         UserDefaults.standard.set(selectedDate, forKey: Self.selectedDateKey)
-    }
-
-    func removeEmptySelectedFile(in spaceURL: URL?, accessURL: URL? = nil) {
-        guard let selectedFileURL else {
-            return
-        }
-        let trimmed = editorText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.isEmpty else {
-            return
-        }
-        let result = withAccess(accessURL: accessURL, fileURL: selectedFileURL) {
-            try FileManager.default.removeItem(at: selectedFileURL)
-        }
-        if result != nil {
-            editorText = ""
-            editorStatus = "ファイル未選択"
-            refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
-        } else {
-            alertMessage = "空のファイル削除に失敗しました。"
-        }
     }
 
     func persistCurrentEntryIfNeeded(in spaceURL: URL?, accessURL: URL? = nil) {

@@ -149,7 +149,7 @@ struct ContentView: View {
                 diaryState.loadSelectedFile(accessURL: spaceManager.scopeURL)
             }
             .onChange(of: diaryState.editorText) { _, _ in
-                diaryState.saveEditorText(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                diaryState.handleEditorTextChange(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
             }
     }
 
@@ -233,14 +233,12 @@ struct ContentView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         showNavigator = true
                     } label: {
                         Image(systemName: "calendar")
                     }
                     Button("今日") {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     }
                 }
@@ -248,14 +246,12 @@ struct ContentView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     } label: {
                         Image(systemName: "chevron.left")
                     }
                     Button {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.removeEmptySelectedFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                         diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     } label: {
                         Image(systemName: "chevron.right")
@@ -285,7 +281,6 @@ struct ContentView: View {
                 showSpacePicker: $showSpacePicker,
                 onPickFolder: { spaceManager.handlePickedFolder($0) },
                 onDone: {
-                    diaryState.createSelectedDateFile(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                     showNavigator = false
                 }
             )
