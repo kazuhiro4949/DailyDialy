@@ -16,7 +16,6 @@ struct EditorSettingsView: View {
     @Binding var backgroundColor: Color
     @Binding var horizontalPadding: Double
     @Binding var useSystemColors: Bool
-    let onDismiss: () -> Void
     @Environment(\.dismiss) private var dismiss
     private let defaultFontSize: Double = 24
     private let defaultLineSpacing: Double = 4
@@ -170,22 +169,6 @@ struct EditorSettingsView: View {
                 }
             }
         }
-        .onAppear {
-            applyDefaultNavigationAppearance()
-        }
-        .onDisappear {
-            onDismiss()
-        }
-    }
-
-    private func applyDefaultNavigationAppearance() {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.label]
-        appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
-        UINavigationBar.appearance().standardAppearance = appearance
-        UINavigationBar.appearance().scrollEdgeAppearance = appearance
-        UINavigationBar.appearance().compactAppearance = appearance
     }
 }
 

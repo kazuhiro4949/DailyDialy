@@ -32,7 +32,9 @@ struct EditorTextView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         if uiView.text != text {
+            let offset = uiView.contentOffset
             uiView.text = text
+            uiView.contentOffset = offset
         }
         uiView.isEditable = isEditable
         uiView.isSelectable = isEditable

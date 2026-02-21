@@ -26,7 +26,6 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
-    @State private var navigationRefreshToken = UUID()
 
     private var editorTitle: String {
         localizedLongDate(diaryState.selectedDate)
@@ -76,14 +75,6 @@ struct ContentView: View {
                 applyEditorObservers(editorScreen)
             )
         )
-        .onAppear {
-            for family in UIFont.familyNames.sorted() {
-                print(family)
-                for name in UIFont.fontNames(forFamilyName: family) {
-                    print("  \(name)")
-                }
-            }
-        }
     }
 
     private func applyEditorSheets<Content: View>(_ content: Content) -> some View {
@@ -92,14 +83,11 @@ struct ContentView: View {
                 EditorSettingsView(
                     fontSize: $editorFontSize,
                     lineSpacing: $editorLineSpacing,
-                fontName: $editorFontName,
+                    fontName: $editorFontName,
                     textColor: textColorBinding,
                     backgroundColor: backgroundColorBinding,
                     horizontalPadding: $editorHorizontalPadding,
-                    useSystemColors: $useSystemEditorColors,
-                    onDismiss: {
-                        applyNavigationTitleColor()
-                    }
+                    useSystemColors: $useSystemEditorColors
                 )
             }
             .sheet(isPresented: $showNavigator) {
@@ -112,7 +100,6 @@ struct ContentView: View {
             .onAppear {
                 moveToToday()
                 diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
-                applyNavigationTitleColor()
                 presentSpacePickerIfNeeded()
             }
             .onChange(of: scenePhase) { _, phase in
@@ -123,27 +110,6 @@ struct ContentView: View {
             .onChange(of: spaceManager.spaceURL) { _, _ in
                 diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
                 presentSpacePickerIfNeeded()
-            }
-            .onChange(of: editorTextColor) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: editorBackgroundColor) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: storedTextColor) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: storedBackgroundColor) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: useSystemEditorColors) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: diaryState.selectedDate) { _, _ in
-                applyNavigationTitleColor()
-            }
-            .onChange(of: diaryState.selectedDate) { _, _ in
-                diaryState.persistSelectedDate()
             }
             .onChange(of: diaryState.selectedFileURL) { _, _ in
                 diaryState.loadSelectedFile(accessURL: spaceManager.scopeURL)
@@ -256,11 +222,12 @@ struct ContentView: View {
                     } label: {
                         Image(systemName: "chevron.right")
                     }
-                    .disabled(Calendar.current.startOfDay(for: diaryState.selectedDate) >= Calendar.current.startOfDay(for: Date()))
+                    .disabled(diaryState.selectedDate >= Calendar.current.startOfDay(for: Date()))
                 }
             }
         }
-        .id(navigationRefreshToken)
+        .toolbarBackground(editorBackgroundColor, for: .navigationBar)
+        .tint(editorTextColor)
     }
 
     private var calendarSheet: some View {
@@ -285,12 +252,6 @@ struct ContentView: View {
                 }
             )
         }
-        .onAppear {
-            applyDefaultNavigationAppearance()
-        }
-        .onDisappear {
-            applyNavigationTitleColor()
-        }
     }
 
     private var diaryCountProvider: (Date) -> Int {
@@ -303,36 +264,8 @@ struct ContentView: View {
     }
 
 
-    private func applyNavigationTitleColor() {
-        let textColor = UIColor(editorTextColor)
-        let backgroundColor = UIColor(editorBackgroundColor)
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = backgroundColor
-        appearance.shadowColor = .clear
-        appearance.titleTextAttributes = [.foregroundColor: textColor]
-        appearance.largeTitleTextAttributes = [.foregroundColor: textColor]
-        UINavigationBar.appearance().standardAppearance = appearance
-        UINavigationBar.appearance().scrollEdgeAppearance = appearance
-        UINavigationBar.appearance().compactAppearance = appearance
-        DispatchQueue.main.async {
-            navigationRefreshToken = UUID()
-        }
-    }
-
-    private func applyDefaultNavigationAppearance() {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.label]
-        appearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
-        UINavigationBar.appearance().standardAppearance = appearance
-        UINavigationBar.appearance().scrollEdgeAppearance = appearance
-        UINavigationBar.appearance().compactAppearance = appearance
-    }
-
     private func moveToToday() {
         diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-        applyNavigationTitleColor()
     }
 
 
