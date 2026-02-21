@@ -21,11 +21,11 @@ final class DiaryState: ObservableObject {
     private static let selectedDateKey = "SelectedDate"
 
     init() {
+        let today = Calendar.current.startOfDay(for: Date())
         if let savedDate = UserDefaults.standard.object(forKey: Self.selectedDateKey) as? Date {
-            let today = Calendar.current.startOfDay(for: Date())
-            selectedDate = min(savedDate, today)
+            selectedDate = Calendar.current.startOfDay(for: min(savedDate, today))
         } else {
-            selectedDate = Date()
+            selectedDate = today
         }
     }
 
@@ -76,7 +76,7 @@ final class DiaryState: ObservableObject {
     }
 
     func handleDateSelection(_ date: Date, spaceURL: URL?, accessURL: URL? = nil) {
-        selectedDate = date
+        selectedDate = Calendar.current.startOfDay(for: date)
         persistSelectedDate()
         refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
         if selectedFiles.isEmpty {
@@ -86,7 +86,7 @@ final class DiaryState: ObservableObject {
     }
 
     func selectToday(spaceURL: URL?, accessURL: URL? = nil) {
-        selectedDate = Date()
+        selectedDate = Calendar.current.startOfDay(for: Date())
         persistSelectedDate()
         refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
         if selectedFiles.isEmpty {
@@ -99,7 +99,7 @@ final class DiaryState: ObservableObject {
         guard let previous = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) else {
             return
         }
-        selectedDate = previous
+        selectedDate = Calendar.current.startOfDay(for: previous)
         persistSelectedDate()
         refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
     }
@@ -112,7 +112,7 @@ final class DiaryState: ObservableObject {
         guard next <= today else {
             return
         }
-        selectedDate = next
+        selectedDate = Calendar.current.startOfDay(for: next)
         persistSelectedDate()
         refreshFiles(in: spaceURL, accessURL: accessURL, createIfMissing: false)
     }
