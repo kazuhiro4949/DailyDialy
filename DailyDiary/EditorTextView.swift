@@ -10,6 +10,7 @@ import UIKit
 
 struct EditorTextView: UIViewRepresentable {
     @Binding var text: String
+    let selectedDate: Date
     let fontSize: Double
     let lineSpacing: Double
     let fontName: String
@@ -28,6 +29,7 @@ struct EditorTextView: UIViewRepresentable {
         textView.scrollIndicatorInsets = textView.textContainerInset
         textView.delegate = context.coordinator
         context.coordinator.textView = textView
+        context.coordinator.selectedDate = selectedDate
         setupAssistantItems(for: textView, coordinator: context.coordinator)
         return textView
     }
@@ -49,6 +51,14 @@ struct EditorTextView: UIViewRepresentable {
         )
         numberedButton.accessibilityLabel = "数値リスト"
 
+        let healthButton = UIBarButtonItem(
+            image: UIImage(systemName: "heart.fill"),
+            style: .plain,
+            target: coordinator,
+            action: #selector(Coordinator.showHealthDataPicker)
+        )
+        healthButton.accessibilityLabel = "ヘルスケア"
+
         let timestampButton = UIBarButtonItem(
             image: UIImage(systemName: "clock"),
             style: .plain,
@@ -58,7 +68,7 @@ struct EditorTextView: UIViewRepresentable {
         timestampButton.accessibilityLabel = "時刻"
 
         let group = UIBarButtonItemGroup(
-            barButtonItems: [bulletButton, numberedButton, timestampButton],
+            barButtonItems: [bulletButton, numberedButton, healthButton, timestampButton],
             representativeItem: nil
         )
         textView.inputAssistantItem.leadingBarButtonGroups = [group]
@@ -66,6 +76,7 @@ struct EditorTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UITextView, context: Context) {
+        context.coordinator.selectedDate = selectedDate
         if uiView.text != text {
             let offset = uiView.contentOffset
             uiView.text = text
@@ -96,7 +107,7 @@ struct EditorTextView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text)
+        Coordinator(text: $text, selectedDate: selectedDate)
     }
 
     private func editorFont(size: Double) -> UIFont {
@@ -109,9 +120,11 @@ struct EditorTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         @Binding var text: String
         weak var textView: UITextView?
+        var selectedDate: Date
 
-        init(text: Binding<String>) {
+        init(text: Binding<String>, selectedDate: Date) {
             _text = text
+            self.selectedDate = selectedDate
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -210,6 +223,66 @@ struct EditorTextView: UIViewRepresentable {
             guard location > 0, let text = textView.text else { return false }
             let index = text.index(text.startIndex, offsetBy: location - 1)
             return text[index] != "\n"
+        }
+
+        @objc func showHealthDataPicker() {
+            guard let textView else { return }
+            guard var vc = textView.window?.rootViewController else { return }
+            while let presented = vc.presentedViewController {
+                vc = presented
+            }
+
+            let alert = UIAlertController(
+                title: "ヘルスケアデータ",
+                message: "取得する日付を選択",
+                preferredStyle: .actionSheet
+            )
+            alert.addAction(UIAlertAction(title: "当日", style: .default) { [weak self] _ in
+                self?.insertHealthData(for: self?.selectedDate ?? Date())
+            })
+            alert.addAction(UIAlertAction(title: "前日", style: .default) { [weak self] _ in
+                guard let date = self?.selectedDate,
+                      let prev = Calendar.current.date(byAdding: .day, value: -1, to: date) else { return }
+                self?.insertHealthData(for: prev)
+            })
+            alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
+
+            if let popover = alert.popoverPresentationController {
+                popover.sourceView = textView
+                popover.sourceRect = textView.bounds
+            }
+
+            vc.present(alert, animated: true)
+        }
+
+        private func insertHealthData(for date: Date) {
+            guard let textView else { return }
+
+            Task { @MainActor in
+                do {
+                    try await HealthKitManager.shared.requestAuthorization()
+                } catch {}
+                let result = await HealthKitManager.shared.fetchHealthData(for: date)
+                switch result {
+                case .success(let lines):
+                    let prefix = needsLeadingNewline(textView) ? "\n" : ""
+                    let textToInsert = prefix + lines.joined(separator: "\n") + "\n"
+                    textView.insertText(textToInsert)
+                case .failure(let error):
+                    showHealthErrorAlert(message: error.message)
+                }
+            }
+        }
+
+        private func showHealthErrorAlert(message: String) {
+            guard let textView else { return }
+            guard var vc = textView.window?.rootViewController else { return }
+            while let presented = vc.presentedViewController {
+                vc = presented
+            }
+            let alert = UIAlertController(title: "ヘルスケア", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            vc.present(alert, animated: true)
         }
     }
 }

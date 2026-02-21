@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>日記にその日の歩数・心拍・睡眠データを表示するために使用します</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>日記アプリではヘルスケアデータの書き込みは行いません</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>ume-tgo4.ttf</string>

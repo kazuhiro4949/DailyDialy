@@ -172,9 +172,10 @@ struct ContentView: View {
                     .foregroundStyle(editorTextColor)
                 EditorTextView(
                     text: $diaryState.editorText,
+                    selectedDate: diaryState.selectedDate,
                     fontSize: editorFontSize,
                     lineSpacing: editorLineSpacing,
-                        fontName: editorFontName,
+                    fontName: editorFontName,
                     textColor: editorTextColor,
                     extraHorizontalInset: editorHorizontalPadding,
                     isEditable: true
