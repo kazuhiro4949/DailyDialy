@@ -98,13 +98,13 @@ struct ContentView: View {
     private func applyEditorObservers<Content: View>(_ content: Content) -> some View {
         content
             .onAppear {
-                moveToToday()
+                diaryState.moveToTodayIfDateChanged(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                 diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
                 presentSpacePickerIfNeeded()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
-                    moveToToday()
+                    diaryState.moveToTodayIfDateChanged(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                 }
             }
             .onChange(of: spaceManager.spaceURL) { _, _ in
@@ -261,11 +261,6 @@ struct ContentView: View {
             }
             return DiaryFileManager.listDiaryFiles(for: date, in: spaceURL, accessURL: spaceManager.scopeURL).count
         }
-    }
-
-
-    private func moveToToday() {
-        diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
     }
 
 

@@ -19,6 +19,7 @@ final class DiaryState: ObservableObject {
     @Published var alertMessage: String?
 
     private static let selectedDateKey = "SelectedDate"
+    private static let lastActiveDayKey = "LastActiveDay"
 
     init() {
         let today = Calendar.current.startOfDay(for: Date())
@@ -93,6 +94,20 @@ final class DiaryState: ObservableObject {
             editorText = ""
             editorStatus = "ファイル未選択"
         }
+    }
+
+    func moveToTodayIfDateChanged(spaceURL: URL?, accessURL: URL? = nil) {
+        let today = Calendar.current.startOfDay(for: Date())
+        defer {
+            UserDefaults.standard.set(today, forKey: Self.lastActiveDayKey)
+        }
+        guard
+            let raw = UserDefaults.standard.object(forKey: Self.lastActiveDayKey) as? Date,
+            Calendar.current.startOfDay(for: raw) < today
+        else {
+            return
+        }
+        selectToday(spaceURL: spaceURL, accessURL: accessURL)
     }
 
     func goToPreviousDay(spaceURL: URL?, accessURL: URL? = nil) {
