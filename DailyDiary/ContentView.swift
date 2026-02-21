@@ -42,7 +42,7 @@ struct ContentView: View {
         if useSystemEditorColors {
             return Color(.systemBackground)
         }
-        return Color.fromRGBAString(storedBackgroundColor) ?? .clear
+        return Color.fromRGBAString(storedBackgroundColor) ?? Color(.systemBackground)
     }
 
     private var textColorBinding: Binding<Color> {
@@ -227,6 +227,7 @@ struct ContentView: View {
             }
         }
         .toolbarBackground(editorBackgroundColor, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .tint(editorTextColor)
     }
 

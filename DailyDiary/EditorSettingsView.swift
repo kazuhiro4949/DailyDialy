@@ -21,7 +21,7 @@ struct EditorSettingsView: View {
     private let defaultLineSpacing: Double = 4
     private let defaultFontName: String = "Hiragino Sans"
     private let defaultTextColor: Color = .primary
-    private let defaultBackgroundColor: Color = .clear
+    private let defaultBackgroundColor: Color = Color(.systemBackground)
     private let defaultHorizontalPadding: Double = 80
     private let presets: [ColorPreset] = {
         let palettes: [ColorPalette] = [
