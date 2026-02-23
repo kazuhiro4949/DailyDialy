@@ -24,7 +24,7 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.fontName) private var editorFontName: String = "Hiragino Sans"
     @AppStorage(EditorSettingsKeys.textColor) private var storedTextColor: String = ""
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
-    @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
+    @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 0
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
     @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
     @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true

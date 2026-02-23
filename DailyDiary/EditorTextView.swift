@@ -19,20 +19,33 @@ struct EditorTextView: UIViewRepresentable {
     let isEditable: Bool
     let healthKitSettings: HealthKitDataSettings
 
-    func makeUIView(context: Context) -> UITextView {
-        let textView = ReadableTextView()
+    func makeUIView(context: Context) -> UIView {
+        let container = ReadableTextContainerView()
+        let textView = UITextView()
         textView.backgroundColor = .clear
         textView.isScrollEnabled = true
         textView.alwaysBounceVertical = true
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
         textView.contentInset = .zero
-        textView.scrollIndicatorInsets = textView.textContainerInset
+        textView.scrollIndicatorInsets = .zero
+        textView.translatesAutoresizingMaskIntoConstraints = false
         textView.delegate = context.coordinator
         context.coordinator.textView = textView
         context.coordinator.selectedDate = selectedDate
+        container.addSubview(textView)
+        container.textView = textView
+        let leading = textView.leadingAnchor.constraint(equalTo: container.readableContentGuide.leadingAnchor, constant: CGFloat(extraHorizontalInset))
+        let trailing = textView.trailingAnchor.constraint(equalTo: container.readableContentGuide.trailingAnchor, constant: -CGFloat(extraHorizontalInset))
+        container.horizontalConstraints = (leading, trailing)
+        NSLayoutConstraint.activate([
+            textView.topAnchor.constraint(equalTo: container.topAnchor),
+            textView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            leading,
+            trailing,
+        ])
         setupAssistantItems(for: textView, coordinator: context.coordinator)
-        return textView
+        return container
     }
 
     private func setupAssistantItems(for textView: UITextView, coordinator: Coordinator) {
@@ -76,22 +89,22 @@ struct EditorTextView: UIViewRepresentable {
         textView.inputAssistantItem.trailingBarButtonGroups = []
     }
 
-    func updateUIView(_ uiView: UITextView, context: Context) {
+    func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.selectedDate = selectedDate
         context.coordinator.healthKitSettings = healthKitSettings
-        if uiView.text != text {
-            let offset = uiView.contentOffset
-            uiView.text = text
-            uiView.contentOffset = offset
+        guard let container = uiView as? ReadableTextContainerView,
+              let textView = container.textView else { return }
+        if textView.text != text {
+            let offset = textView.contentOffset
+            textView.text = text
+            textView.contentOffset = offset
         }
-        uiView.isEditable = isEditable
-        uiView.isSelectable = isEditable
-        uiView.font = editorFont(size: fontSize)
-        uiView.textColor = UIColor(textColor)
-        if let readable = uiView as? ReadableTextView {
-            readable.extraHorizontalInset = CGFloat(extraHorizontalInset)
-            readable.setNeedsLayout()
-        }
+        textView.isEditable = isEditable
+        textView.isSelectable = isEditable
+        textView.font = editorFont(size: fontSize)
+        textView.textColor = UIColor(textColor)
+        container.horizontalConstraints?.leading.constant = CGFloat(extraHorizontalInset)
+        container.horizontalConstraints?.trailing.constant = -CGFloat(extraHorizontalInset)
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = lineSpacing
@@ -101,11 +114,11 @@ struct EditorTextView: UIViewRepresentable {
             .foregroundColor: UIColor(textColor),
             .paragraphStyle: paragraphStyle
         ]
-        let selectedRange = uiView.selectedRange
-        uiView.textStorage.beginEditing()
-        uiView.textStorage.setAttributes(attributes, range: NSRange(location: 0, length: uiView.textStorage.length))
-        uiView.textStorage.endEditing()
-        uiView.selectedRange = selectedRange
+        let selectedRange = textView.selectedRange
+        textView.textStorage.beginEditing()
+        textView.textStorage.setAttributes(attributes, range: NSRange(location: 0, length: textView.textStorage.length))
+        textView.textStorage.endEditing()
+        textView.selectedRange = selectedRange
     }
 
     func makeCoordinator() -> Coordinator {
@@ -291,26 +304,8 @@ struct EditorTextView: UIViewRepresentable {
     }
 }
 
-private final class ReadableTextView: UITextView {
-    var extraHorizontalInset: CGFloat = 0
-    private let minContentWidth: CGFloat = 200
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let readableFrame = readableContentGuide.layoutFrame
-        let horizontalInset = max(16, (bounds.width - readableFrame.width) / 2)
-        let verticalInset = max(16, (bounds.height - readableFrame.height) / 2)
-        let maxInset = max(16, (bounds.width - minContentWidth) / 2)
-        let adjustedHorizontal = min(horizontalInset + extraHorizontalInset, maxInset)
-        let newInsets = UIEdgeInsets(
-            top: verticalInset,
-            left: adjustedHorizontal,
-            bottom: verticalInset,
-            right: adjustedHorizontal
-        )
-        if textContainerInset != newInsets {
-            textContainerInset = newInsets
-            scrollIndicatorInsets = .zero
-        }
-    }
+/// ラッパービュー。readableContentGuideに制約してシステム任せでデバイスごとに適切な幅に。
+private final class ReadableTextContainerView: UIView {
+    weak var textView: UITextView?
+    var horizontalConstraints: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
 }
