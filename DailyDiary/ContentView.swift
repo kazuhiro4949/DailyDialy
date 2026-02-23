@@ -26,6 +26,13 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 80
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
+    @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
+    @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true
+    @AppStorage(HealthKitSettingsKeys.heartRate) private var healthHeartRate = true
+    @AppStorage(HealthKitSettingsKeys.sleepAnalysis) private var healthSleepAnalysis = true
+    @AppStorage(HealthKitSettingsKeys.bodyMass) private var healthBodyMass = false
+    @AppStorage(HealthKitSettingsKeys.height) private var healthHeight = false
+    @AppStorage(HealthKitSettingsKeys.workouts) private var healthWorkouts = true
 
     private var editorTitle: String {
         localizedLongDate(diaryState.selectedDate)
@@ -178,7 +185,16 @@ struct ContentView: View {
                     fontName: editorFontName,
                     textColor: editorTextColor,
                     extraHorizontalInset: editorHorizontalPadding,
-                    isEditable: true
+                    isEditable: true,
+                    healthKitSettings: HealthKitDataSettings(
+                        stepCount: healthStepCount,
+                        walkingDistance: healthWalkingDistance,
+                        heartRate: healthHeartRate,
+                        sleepAnalysis: healthSleepAnalysis,
+                        bodyMass: healthBodyMass,
+                        height: healthHeight,
+                        workouts: healthWorkouts
+                    )
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.vertical, 8)

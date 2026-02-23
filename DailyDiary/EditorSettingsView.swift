@@ -16,6 +16,13 @@ struct EditorSettingsView: View {
     @Binding var backgroundColor: Color
     @Binding var horizontalPadding: Double
     @Binding var useSystemColors: Bool
+    @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
+    @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true
+    @AppStorage(HealthKitSettingsKeys.heartRate) private var healthHeartRate = true
+    @AppStorage(HealthKitSettingsKeys.sleepAnalysis) private var healthSleepAnalysis = true
+    @AppStorage(HealthKitSettingsKeys.bodyMass) private var healthBodyMass = false
+    @AppStorage(HealthKitSettingsKeys.height) private var healthHeight = false
+    @AppStorage(HealthKitSettingsKeys.workouts) private var healthWorkouts = true
     @Environment(\.dismiss) private var dismiss
     private let defaultFontSize: Double = 24
     private let defaultLineSpacing: Double = 4
@@ -147,6 +154,15 @@ struct EditorSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Slider(value: $lineSpacing, in: 0...12, step: 1)
+                }
+                Section("ヘルスケアデータ") {
+                    Toggle("歩数", isOn: $healthStepCount)
+                    Toggle("歩行距離", isOn: $healthWalkingDistance)
+                    Toggle("心拍数", isOn: $healthHeartRate)
+                    Toggle("睡眠", isOn: $healthSleepAnalysis)
+                    Toggle("体重", isOn: $healthBodyMass)
+                    Toggle("身長", isOn: $healthHeight)
+                    Toggle("ワークアウト", isOn: $healthWorkouts)
                 }
             }
             .navigationTitle("エディタ設定")

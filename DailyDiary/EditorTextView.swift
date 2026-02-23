@@ -17,6 +17,7 @@ struct EditorTextView: UIViewRepresentable {
     let textColor: Color
     let extraHorizontalInset: Double
     let isEditable: Bool
+    let healthKitSettings: HealthKitDataSettings
 
     func makeUIView(context: Context) -> UITextView {
         let textView = ReadableTextView()
@@ -77,6 +78,7 @@ struct EditorTextView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UITextView, context: Context) {
         context.coordinator.selectedDate = selectedDate
+        context.coordinator.healthKitSettings = healthKitSettings
         if uiView.text != text {
             let offset = uiView.contentOffset
             uiView.text = text
@@ -107,7 +109,7 @@ struct EditorTextView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, selectedDate: selectedDate)
+        Coordinator(text: $text, selectedDate: selectedDate, healthKitSettings: healthKitSettings)
     }
 
     private func editorFont(size: Double) -> UIFont {
@@ -121,10 +123,12 @@ struct EditorTextView: UIViewRepresentable {
         @Binding var text: String
         weak var textView: UITextView?
         var selectedDate: Date
+        var healthKitSettings: HealthKitDataSettings
 
-        init(text: Binding<String>, selectedDate: Date) {
+        init(text: Binding<String>, selectedDate: Date, healthKitSettings: HealthKitDataSettings) {
             _text = text
             self.selectedDate = selectedDate
+            self.healthKitSettings = healthKitSettings
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -262,7 +266,7 @@ struct EditorTextView: UIViewRepresentable {
                 do {
                     try await HealthKitManager.shared.requestAuthorization()
                 } catch {}
-                let result = await HealthKitManager.shared.fetchHealthData(for: date)
+                let result = await HealthKitManager.shared.fetchHealthData(settings: healthKitSettings, for: date)
                 switch result {
                 case .success(let lines):
                     let prefix = needsLeadingNewline(textView) ? "\n" : ""
