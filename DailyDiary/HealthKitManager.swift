@@ -68,11 +68,15 @@ final class HealthKitManager {
         }
 
         // 睡眠
-        if let sleep = await fetchSleepDuration(predicate: predicate) {
-            let hours = Int(sleep) / 3600
-            let minutes = (Int(sleep) % 3600) / 60
+        if let sleepData = await fetchSleepDuration(predicate: predicate) {
+            let hours = Int(sleepData.duration) / 3600
+            let minutes = (Int(sleepData.duration) % 3600) / 60
             if hours > 0 || minutes > 0 {
-                lines.append("🛏️ 睡眠: \(hours)時間\(minutes)分")
+                let formatter = DateFormatter()
+                formatter.dateFormat = "H:mm"
+                let bedtimeStr = formatter.string(from: sleepData.bedtime)
+                let wakeTimeStr = formatter.string(from: sleepData.wakeTime)
+                lines.append("🛏️ 睡眠: \(hours)時間\(minutes)分 就寝\(bedtimeStr) 起床\(wakeTimeStr)（\(sleepData.sourceName)）")
             }
         }
 
@@ -123,7 +127,14 @@ final class HealthKitManager {
         }
     }
 
-    private func fetchSleepDuration(predicate: NSPredicate) async -> TimeInterval? {
+    private struct SleepData {
+        let duration: TimeInterval
+        let sourceName: String
+        let bedtime: Date
+        let wakeTime: Date
+    }
+
+    private func fetchSleepDuration(predicate: NSPredicate) async -> SleepData? {
         guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) else { return nil }
 
         return await withCheckedContinuation { continuation in
@@ -133,23 +144,57 @@ final class HealthKitManager {
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: true)],
                 resultsHandler: { _, samples, _ in
-                    guard let samples = samples as? [HKCategorySample] else {
+                    guard let samples = samples as? [HKCategorySample], !samples.isEmpty else {
                         continuation.resume(returning: nil)
                         return
                     }
-                    var total: TimeInterval = 0
-                    for sample in samples {
-                        if sample.value == HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue
+
+                    // ソースごとにグループ化
+                    let samplesBySource = Dictionary(grouping: samples) { $0.sourceRevision.source }
+
+                    // 優先順位: Apple Watch > その他（名前でソート）
+                    let sortedSources = samplesBySource.keys.sorted { source1, source2 in
+                        let isWatch1 = Self.isAppleWatch(source: source1)
+                        let isWatch2 = Self.isAppleWatch(source: source2)
+                        if isWatch1 && !isWatch2 { return true }
+                        if !isWatch1 && isWatch2 { return false }
+                        return source1.name.localizedCompare(source2.name) == .orderedAscending
+                    }
+
+                    // 最優先ソースのサンプルのみ使用（重複カウント防止）
+                    guard let preferredSource = sortedSources.first,
+                          let preferredSamples = samplesBySource[preferredSource] else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+
+                    let asleepSamples = preferredSamples.filter { sample in
+                        sample.value == HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue
                             || sample.value == HKCategoryValueSleepAnalysis.asleepCore.rawValue
                             || sample.value == HKCategoryValueSleepAnalysis.asleepDeep.rawValue
-                            || sample.value == HKCategoryValueSleepAnalysis.asleepREM.rawValue {
-                            total += sample.endDate.timeIntervalSince(sample.startDate)
-                        }
+                            || sample.value == HKCategoryValueSleepAnalysis.asleepREM.rawValue
                     }
-                    continuation.resume(returning: total > 0 ? total : nil)
+
+                    guard !asleepSamples.isEmpty else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+
+                    let total = asleepSamples.reduce(TimeInterval(0)) { sum, sample in
+                        sum + sample.endDate.timeIntervalSince(sample.startDate)
+                    }
+                    let bedtime = asleepSamples.map(\.startDate).min()!
+                    let wakeTime = asleepSamples.map(\.endDate).max()!
+
+                    continuation.resume(returning: total > 0 ? SleepData(duration: total, sourceName: preferredSource.name, bedtime: bedtime, wakeTime: wakeTime) : nil)
                 }
             )
             store.execute(query)
         }
+    }
+
+    private static func isAppleWatch(source: HKSource) -> Bool {
+        source.name.localizedCaseInsensitiveContains("Apple Watch")
+            || source.bundleIdentifier.localizedCaseInsensitiveContains("watch")
     }
 }
