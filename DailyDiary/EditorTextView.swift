@@ -81,12 +81,15 @@ struct EditorTextView: UIViewRepresentable {
         )
         timestampButton.accessibilityLabel = "時刻"
 
-        let group = UIBarButtonItemGroup(
-            barButtonItems: [bulletButton, numberedButton, healthButton, timestampButton],
-            representativeItem: nil
-        )
-        textView.inputAssistantItem.leadingBarButtonGroups = [group]
-        textView.inputAssistantItem.trailingBarButtonGroups = []
+        let toolbar = UIToolbar()
+        toolbar.sizeToFit()
+        toolbar.items = [
+            bulletButton,
+            numberedButton,
+            healthButton,
+            timestampButton,
+        ]
+        textView.inputAccessoryView = toolbar
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
