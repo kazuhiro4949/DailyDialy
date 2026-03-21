@@ -10,6 +10,12 @@
 	<array>
 		<string>ume-tgo4.ttf</string>
 		<string>KleeOne-Regular.ttf</string>
+		<string>IBMPlexSansJP-Regular.ttf</string>
+		<string>IBMPlexSansJP-Light.ttf</string>
+		<string>IBMPlexSansJP-Bold.ttf</string>
+		<string>NotoSerifJP-Regular.ttf</string>
+		<string>NotoSerifJP-Light.ttf</string>
+		<string>NotoSerifJP-Bold.ttf</string>
 	</array>
 </dict>
 </plist>

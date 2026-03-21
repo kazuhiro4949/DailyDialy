@@ -193,6 +193,8 @@ struct EditorSettingsView: View {
 private enum EditorFont: String, CaseIterable, Identifiable {
     case hiraginoGothic = "Hiragino Sans"
     case hiraginoMincho = "Hiragino Mincho ProN"
+    case ibmPlexSansJP = "IBMPlexSansJP-Regular"
+    case notoSerifJP = "NotoSerifJP-Regular"
     case kleeOne = "KleeOne-Regular"
 
     var id: String { rawValue }
@@ -204,8 +206,12 @@ private enum EditorFont: String, CaseIterable, Identifiable {
             return "ヒラギノゴシック"
         case .hiraginoMincho:
             return "ヒラギノ明朝"
+        case .ibmPlexSansJP:
+            return "IBM Plex Sans JP"
+        case .notoSerifJP:
+            return "Noto Serif JP"
         case .kleeOne:
-            return "KleeOne-Regular"
+            return "KleeOne"
         }
     }
 }

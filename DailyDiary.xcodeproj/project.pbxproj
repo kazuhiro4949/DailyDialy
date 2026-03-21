@@ -33,7 +33,6 @@
 		3097C28E2F2F474000D412A9 /* Exceptions for "DailyDiary" folder in "DailyDiary" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				DailyDiary.entitlements,
 				Info.plist,
 			);
 			target = 30930CF92F24942B003A8F8E /* DailyDiary */;
