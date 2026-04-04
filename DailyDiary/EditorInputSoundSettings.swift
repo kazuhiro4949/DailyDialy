@@ -42,7 +42,7 @@ enum CustomKeyInputSound: String, CaseIterable, Identifiable {
     var resourceName: String {
         switch self {
         case .typewriterSoft:
-            return "mixkit-typewriter-soft-click-1125"
+            return "dragon-studio-clicking-keyboard-asmr-sfx-356115"
         case .typewriterBackspace:
             return "typewriter-backspace-1"
         case .sharpClick:
@@ -106,11 +106,10 @@ final class InputClickSoundManager {
         if let cached = systemSoundIDs[sound] {
             return cached
         }
-        let url = Bundle.main.url(
+        guard let url = Bundle.main.url(
             forResource: sound.resourceName,
             withExtension: sound.resourceExtension
-        )
-        guard let url else {
+        ) else {
             return nil
         }
         var soundID: SystemSoundID = 0
