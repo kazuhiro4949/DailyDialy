@@ -27,7 +27,7 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 0
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
     @AppStorage(EditorInputSoundKeys.mode) private var editorInputSoundMode: String = KeyInputSoundMode.custom.rawValue
-    @AppStorage(EditorInputSoundKeys.customSound) private var editorCustomInputSound: String = CustomKeyInputSound.soft.rawValue
+    @AppStorage(EditorInputSoundKeys.customSound) private var editorCustomInputSound: String = CustomKeyInputSound.typewriterSoft.rawValue
     @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
     @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true
     @AppStorage(HealthKitSettingsKeys.heartRate) private var healthHeartRate = true
@@ -192,7 +192,7 @@ struct ContentView: View {
                     isEditable: true,
                     inputSoundSettings: EditorInputSoundSettings(
                         mode: KeyInputSoundMode(rawValue: editorInputSoundMode) ?? .custom,
-                        customSound: CustomKeyInputSound(rawValue: editorCustomInputSound) ?? .soft
+                        customSound: CustomKeyInputSound(rawValue: editorCustomInputSound) ?? .typewriterSoft
                     ),
                     healthKitSettings: HealthKitDataSettings(
                         stepCount: healthStepCount,

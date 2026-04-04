@@ -22,25 +22,30 @@ enum KeyInputSoundMode: String, CaseIterable, Identifiable {
 }
 
 enum CustomKeyInputSound: String, CaseIterable, Identifiable {
-    case soft
-    case sharp
+    case typewriterSoft
+    case typewriterBackspace
+    case sharpClick
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
-        case .soft:
-            return "Soft Click"
-        case .sharp:
+        case .typewriterSoft:
+            return "Typewriter Soft"
+        case .typewriterBackspace:
+            return "Typewriter Backspace"
+        case .sharpClick:
             return "Sharp Click"
         }
     }
 
     var resourceName: String {
         switch self {
-        case .soft:
+        case .typewriterSoft:
             return "mixkit-typewriter-soft-click-1125"
-        case .sharp:
+        case .typewriterBackspace:
+            return "typewriter-backspace-1"
+        case .sharpClick:
             return "click-sharp"
         }
     }

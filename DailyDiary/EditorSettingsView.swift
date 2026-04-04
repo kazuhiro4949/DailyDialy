@@ -196,7 +196,7 @@ struct EditorSettingsView: View {
                         horizontalPadding = defaultHorizontalPadding
                         useSystemColors = false
                         inputSoundMode = KeyInputSoundMode.custom.rawValue
-                        customInputSound = CustomKeyInputSound.soft.rawValue
+                        customInputSound = CustomKeyInputSound.typewriterSoft.rawValue
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
