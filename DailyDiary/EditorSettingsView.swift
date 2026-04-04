@@ -16,6 +16,8 @@ struct EditorSettingsView: View {
     @Binding var backgroundColor: Color
     @Binding var horizontalPadding: Double
     @Binding var useSystemColors: Bool
+    @Binding var inputSoundMode: String
+    @Binding var customInputSound: String
     @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
     @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true
     @AppStorage(HealthKitSettingsKeys.heartRate) private var healthHeartRate = true
@@ -157,6 +159,21 @@ struct EditorSettingsView: View {
                     }
                     Slider(value: $lineSpacing, in: 0...12, step: 1)
                 }
+                Section("キー入力音") {
+                    Picker("音", selection: $inputSoundMode) {
+                        ForEach(KeyInputSoundMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode.rawValue)
+                        }
+                    }
+
+                    if inputSoundMode != KeyInputSoundMode.off.rawValue {
+                        Picker("カスタム音", selection: $customInputSound) {
+                            ForEach(CustomKeyInputSound.allCases) { sound in
+                                Text(sound.displayName).tag(sound.rawValue)
+                            }
+                        }
+                    }
+                }
                 Section("ヘルスケアデータ") {
                     Toggle("歩数", isOn: $healthStepCount)
                     Toggle("歩行距離", isOn: $healthWalkingDistance)
@@ -178,6 +195,8 @@ struct EditorSettingsView: View {
                         backgroundColor = defaultBackgroundColor
                         horizontalPadding = defaultHorizontalPadding
                         useSystemColors = false
+                        inputSoundMode = KeyInputSoundMode.custom.rawValue
+                        customInputSound = CustomKeyInputSound.soft.rawValue
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

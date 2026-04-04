@@ -26,6 +26,8 @@ struct ContentView: View {
     @AppStorage(EditorSettingsKeys.backgroundColor) private var storedBackgroundColor: String = ""
     @AppStorage(EditorSettingsKeys.horizontalPadding) private var editorHorizontalPadding: Double = 0
     @AppStorage(EditorSettingsKeys.useSystemColors) private var useSystemEditorColors: Bool = false
+    @AppStorage(EditorInputSoundKeys.mode) private var editorInputSoundMode: String = KeyInputSoundMode.custom.rawValue
+    @AppStorage(EditorInputSoundKeys.customSound) private var editorCustomInputSound: String = CustomKeyInputSound.soft.rawValue
     @AppStorage(HealthKitSettingsKeys.stepCount) private var healthStepCount = true
     @AppStorage(HealthKitSettingsKeys.walkingDistance) private var healthWalkingDistance = true
     @AppStorage(HealthKitSettingsKeys.heartRate) private var healthHeartRate = true
@@ -94,7 +96,9 @@ struct ContentView: View {
                     textColor: textColorBinding,
                     backgroundColor: backgroundColorBinding,
                     horizontalPadding: $editorHorizontalPadding,
-                    useSystemColors: $useSystemEditorColors
+                    useSystemColors: $useSystemEditorColors,
+                    inputSoundMode: $editorInputSoundMode,
+                    customInputSound: $editorCustomInputSound
                 )
             }
             .sheet(isPresented: $showNavigator) {
@@ -186,6 +190,10 @@ struct ContentView: View {
                     textColor: editorTextColor,
                     extraHorizontalInset: editorHorizontalPadding,
                     isEditable: true,
+                    inputSoundSettings: EditorInputSoundSettings(
+                        mode: KeyInputSoundMode(rawValue: editorInputSoundMode) ?? .custom,
+                        customSound: CustomKeyInputSound(rawValue: editorCustomInputSound) ?? .soft
+                    ),
                     healthKitSettings: HealthKitDataSettings(
                         stepCount: healthStepCount,
                         walkingDistance: healthWalkingDistance,

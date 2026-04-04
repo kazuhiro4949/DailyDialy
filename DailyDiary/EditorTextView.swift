@@ -17,6 +17,7 @@ struct EditorTextView: UIViewRepresentable {
     let textColor: Color
     let extraHorizontalInset: Double
     let isEditable: Bool
+    let inputSoundSettings: EditorInputSoundSettings
     let healthKitSettings: HealthKitDataSettings
 
     func makeUIView(context: Context) -> UIView {
@@ -33,6 +34,7 @@ struct EditorTextView: UIViewRepresentable {
         textView.delegate = context.coordinator
         context.coordinator.textView = textView
         context.coordinator.selectedDate = selectedDate
+        context.coordinator.inputSoundSettings = inputSoundSettings
         container.addSubview(textView)
         container.textView = textView
         let leading = textView.leadingAnchor.constraint(equalTo: container.readableContentGuide.leadingAnchor, constant: CGFloat(extraHorizontalInset))
@@ -95,6 +97,7 @@ struct EditorTextView: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.selectedDate = selectedDate
+        context.coordinator.inputSoundSettings = inputSoundSettings
         context.coordinator.healthKitSettings = healthKitSettings
         guard let container = uiView as? ReadableTextContainerView,
               let textView = container.textView else { return }
@@ -126,7 +129,12 @@ struct EditorTextView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, selectedDate: selectedDate, healthKitSettings: healthKitSettings)
+        Coordinator(
+            text: $text,
+            selectedDate: selectedDate,
+            inputSoundSettings: inputSoundSettings,
+            healthKitSettings: healthKitSettings
+        )
     }
 
     private func editorFont(size: Double) -> UIFont {
@@ -140,11 +148,18 @@ struct EditorTextView: UIViewRepresentable {
         @Binding var text: String
         weak var textView: UITextView?
         var selectedDate: Date
+        var inputSoundSettings: EditorInputSoundSettings
         var healthKitSettings: HealthKitDataSettings
 
-        init(text: Binding<String>, selectedDate: Date, healthKitSettings: HealthKitDataSettings) {
+        init(
+            text: Binding<String>,
+            selectedDate: Date,
+            inputSoundSettings: EditorInputSoundSettings,
+            healthKitSettings: HealthKitDataSettings
+        ) {
             _text = text
             self.selectedDate = selectedDate
+            self.inputSoundSettings = inputSoundSettings
             self.healthKitSettings = healthKitSettings
         }
 
@@ -153,6 +168,9 @@ struct EditorTextView: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            if shouldPlayKeyClick(for: range, replacementText: replacement) {
+                InputClickSoundManager.shared.play(settings: inputSoundSettings)
+            }
             guard replacement == "\n" else { return true }
 
             let linePrefix = currentLinePrefix(in: textView.text ?? "", upTo: range.location)
@@ -168,6 +186,13 @@ struct EditorTextView: UIViewRepresentable {
                 return false
             }
 
+            return true
+        }
+
+        private func shouldPlayKeyClick(for range: NSRange, replacementText replacement: String) -> Bool {
+            if replacement.isEmpty {
+                return range.length > 0
+            }
             return true
         }
 
