@@ -89,7 +89,8 @@ struct EditorTextView: UIViewRepresentable {
             healthButton,
             timestampButton,
         ]
-        textView.inputAccessoryView = toolbar
+        let accessoryContainer = KeyboardAccessoryContainerView(toolbar: toolbar)
+        textView.inputAccessoryView = accessoryContainer
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
@@ -182,7 +183,7 @@ struct EditorTextView: UIViewRepresentable {
             formatter.dateFormat = "HH:mm:ss"
             let timeString = formatter.string(from: Date())
             let prefix = needsLeadingNewline(textView) ? "\n" : ""
-            textView.insertText("\(prefix)\(timeString)\n")
+            textView.insertText("\(prefix)\(timeString)")
         }
 
         @objc func insertNumberedBullet() {
@@ -311,4 +312,36 @@ struct EditorTextView: UIViewRepresentable {
 private final class ReadableTextContainerView: UIView {
     weak var textView: UITextView?
     var horizontalConstraints: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
+}
+
+private final class KeyboardAccessoryContainerView: UIView {
+    private let toolbar: UIToolbar
+    private let bottomSpacing: CGFloat = 12
+
+    init(toolbar: UIToolbar) {
+        self.toolbar = toolbar
+        super.init(frame: .zero)
+
+        autoresizingMask = [.flexibleHeight]
+        backgroundColor = .clear
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(toolbar)
+
+        NSLayoutConstraint.activate([
+            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            toolbar.topAnchor.constraint(equalTo: topAnchor),
+            toolbar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -bottomSpacing)
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let toolbarHeight = toolbar.intrinsicContentSize.height
+        return CGSize(width: UIView.noIntrinsicMetric, height: toolbarHeight + bottomSpacing)
+    }
 }
