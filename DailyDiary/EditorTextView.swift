@@ -74,6 +74,7 @@ struct EditorTextView: UIViewRepresentable {
             action: #selector(Coordinator.showHealthDataPicker)
         )
         healthButton.accessibilityLabel = "ヘルスケア"
+        coordinator.healthButtonItem = healthButton
 
         let timestampButton = UIBarButtonItem(
             image: UIImage(systemName: "clock"),
@@ -146,6 +147,7 @@ struct EditorTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         @Binding var text: String
         weak var textView: UITextView?
+        var healthButtonItem: UIBarButtonItem?
         var selectedDate: Date
         var inputSoundSettings: EditorInputSoundSettings
         var healthKitSettings: HealthKitDataSettings
@@ -293,8 +295,12 @@ struct EditorTextView: UIViewRepresentable {
             alert.addAction(UIAlertAction(title: "キャンセル", style: .cancel))
 
             if let popover = alert.popoverPresentationController {
-                popover.sourceView = textView
-                popover.sourceRect = textView.bounds
+                if let healthButtonItem {
+                    popover.barButtonItem = healthButtonItem
+                } else {
+                    popover.sourceView = textView
+                    popover.sourceRect = textView.bounds
+                }
             }
 
             vc.present(alert, animated: true)
