@@ -209,3 +209,41 @@ struct EditorResizeTests {
         #expect(abs(textView.caretRect(for: position).minY - textView.contentOffset.y) < 40)
     }
 }
+
+@MainActor
+struct KeyboardToolbarTests {
+    @Test(arguments: [402.0, 466, 951])
+    func gapIsOutsideToolbar(width: CGFloat) async throws {
+        let toolbar = UIToolbar()
+        toolbar.items = [UIBarButtonItem(systemItem: .add)]
+        let height = toolbar.sizeThatFits(CGSize(width: width, height: 0)).height
+        let host = KeyboardToolbar.makeHost(for: toolbar)
+        let view = try #require(host.view)
+        let total = view.intrinsicContentSize.height
+        // 標準値はシステムに任せるため、具体的な数値は固定しない。
+        #expect(total > height)
+
+        // SwiftUIの中身はウインドウに載って初めて配置されるので、実際に表示してから測る。
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.isHidden = false
+        root.view.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: root.view.topAnchor),
+            view.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
+            view.widthAnchor.constraint(equalToConstant: width),
+        ])
+        window.layoutIfNeeded()
+        for _ in 0..<20 where toolbar.window == nil || toolbar.bounds.width != width {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(toolbar.window === window)
+        #expect(view.bounds.height == total)
+        let frame = toolbar.convert(toolbar.bounds, to: view)
+        #expect(frame.minX == 0 && frame.width == width)
+        #expect(frame.minY == 0 && frame.height == height)
+        #expect(frame.maxY < view.bounds.maxY)
+    }
+}

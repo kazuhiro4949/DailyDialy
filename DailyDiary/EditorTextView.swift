@@ -95,7 +95,9 @@ struct EditorTextView: UIViewRepresentable {
             healthButton,
             timestampButton,
         ]
-        textView.inputAccessoryView = toolbar
+        let host = KeyboardToolbar.makeHost(for: toolbar)
+        coordinator.accessoryHost = host
+        textView.inputAccessoryView = host.view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
@@ -164,6 +166,8 @@ struct EditorTextView: UIViewRepresentable {
         @Binding var text: String
         weak var textView: UITextView?
         var healthButtonItem: UIBarButtonItem?
+        /// inputAccessoryViewはviewしか保持しないため、こちらで保持する。
+        var accessoryHost: UIViewController?
         var appliedStyle: TextStyle?
         /// ドラッグ開始時のキーボード上端(ウインドウ座標)
         private var keyboardTopAtDragStart: CGFloat?
@@ -329,6 +333,42 @@ struct EditorTextView: UIViewRepresentable {
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             vc.present(alert, animated: true)
         }
+    }
+}
+
+/// 既存のUIToolbarの外側に、キーボードとの隙間を付ける。
+///
+/// - 根拠: iOS 27.3(Duo / 17 Pro)の実測では、UIToolbarの直付けもSwiftUIの.keyboard配置も下の余白が0。
+///   Apple DTSは代替に.safeAreaBar(edge: .bottom)を案内し、.keyboard配置の間隔はFB19279023で追跡中
+///   (UIKitの不具合と認めたものではない)。 https://developer.apple.com/forums/thread/797250
+/// - 値: 数値を省いたpaddingでシステムの標準値に任せる。
+///   https://developer.apple.com/documentation/swiftui/view/padding(_:_:)
+/// - safeAreaBarにしない理由: キーボードへの追従、編集中だけの表示、ヘルスケアのポップオーバー位置を保つため。
+/// - 再検証・撤去: iOSの更新時にUIToolbarを直付けして確認し、標準で隙間が付いたらこのラッパーを外す(二重の余白を防ぐ)。
+struct KeyboardToolbar: View {
+    let toolbar: UIToolbar
+
+    var body: some View {
+        Representable(toolbar: toolbar)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom)
+    }
+
+    static func makeHost(for toolbar: UIToolbar) -> UIHostingController<KeyboardToolbar> {
+        let host = UIHostingController(rootView: KeyboardToolbar(toolbar: toolbar))
+        host.sizingOptions = .intrinsicContentSize
+        // 左右の安全領域はUIToolbar自身が避けるため、二重に適用しない。
+        host.safeAreaRegions = []
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        return host
+    }
+
+    private struct Representable: UIViewRepresentable {
+        let toolbar: UIToolbar
+
+        func makeUIView(context: Context) -> UIToolbar { toolbar }
+        func updateUIView(_ uiView: UIToolbar, context: Context) {}
     }
 }
 

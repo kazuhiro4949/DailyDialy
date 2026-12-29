@@ -60,6 +60,7 @@ class DiaryUITestCase: XCTestCase {
         dragKeyboardDown()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), name)
         capture("dismiss-\(name)")
+        XCTAssertFalse(app.buttons["箇条書き"].exists, "編集していないときはボタンを出さない \(name)")
         XCTAssertEqual(editorText, text, name)
 
         beginEditing()
@@ -67,6 +68,41 @@ class DiaryUITestCase: XCTestCase {
         XCTAssertEqual(editorText.count, text.count + 1, name)
         XCTAssertTrue(editorText.contains("B"), name)
         capture("edit-again-\(name)")
+    }
+
+    static let toolbarLabels = ["箇条書き", "数値リスト", "ヘルスケア", "時刻"]
+
+    /// キーボード上の4ボタンが1組だけ表示され、すべて使えること。
+    @MainActor
+    func checkKeyboardToolbar(_ name: String) {
+        beginEditing()
+        sleep(1)
+        capture("toolbar-\(name)")
+        for label in Self.toolbarLabels {
+            let buttons = app.buttons.matching(identifier: label)
+            XCTAssertEqual(buttons.count, 1, "\(name) \(label)")
+            XCTAssertTrue(buttons.firstMatch.isHittable, "\(name) \(label)")
+            print("TOOLBAR \(name) \(label) \(buttons.firstMatch.frame) keyboard=\(app.keyboards.firstMatch.frame)")
+        }
+
+        let before = editorText
+        app.buttons["箇条書き"].tap()
+        app.buttons["数値リスト"].tap()
+        app.buttons["時刻"].tap()
+        let inserted = editorText
+        XCTAssertGreaterThan(inserted.count, before.count + 10, name)
+        XCTAssertTrue(inserted.contains("- ") && inserted.contains("1. "), name)
+        XCTAssertNotNil(inserted.range(of: "[0-9]{2}:[0-9]{2}:[0-9]{2}", options: .regularExpression), name)
+
+        app.buttons["ヘルスケア"].tap()
+        XCTAssertTrue(app.buttons["当日"].waitForExistence(timeout: 5), name)
+        sleep(1)
+        capture("health-\(name)")
+        // 選択画面の外側をタップして閉じる
+        app.descendants(matching: .any).matching(identifier: "PopoverDismissRegion").firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["当日"].waitForNonExistence(timeout: 5), name)
+        XCTAssertEqual(editorText, inserted, name)
     }
 
     @MainActor
@@ -152,6 +188,17 @@ final class FoldEditingUITests: DiaryUITestCase {
     }
 
     @MainActor
+    func testKeyboardToolbarClosedAndOpen() {
+        launch("短い日記")
+        XCTAssertFalse(app.buttons["箇条書き"].exists)
+        checkKeyboardToolbar("closed")
+        fold(CGFloat.pi)
+        checkKeyboardToolbar("open")
+        fold(0)
+        checkKeyboardToolbar("reclosed")
+    }
+
+    @MainActor
     func testCaretStaysVisibleFromOpenRotated() {
         launch()
         fold(CGFloat.pi)
@@ -221,6 +268,13 @@ final class CommonDeviceUITests: DiaryUITestCase {
     func testDragDismissesKeyboardWithShortText() {
         launch("短い日記")
         checkDragDismissAndEditAgain("short")
+    }
+
+    @MainActor
+    func testKeyboardToolbar() {
+        launch("短い日記")
+        XCTAssertFalse(app.buttons["箇条書き"].exists)
+        checkKeyboardToolbar("single")
     }
 
     @MainActor
