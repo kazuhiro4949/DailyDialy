@@ -5,6 +5,7 @@
 //  Created by kazuhiro on 2026/01/24.
 //
 
+import Combine
 import SwiftUI
 import UIKit
 #if targetEnvironment(macCatalyst)
@@ -14,13 +15,22 @@ import AppKit
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSpacePicker = false
-    @State private var showNavigator = false
-    @State private var showCalendarPanel = false
-    @State private var screenSize: CGSize = .zero
-    @State private var isPartiallyFolded = false
+    @State private var pickedFolderURL: URL?
+    /// カレンダーを開いているか。サイドバーとシートで共有し、回転や折りたたみをまたいで引き継ぐ。
+    @State private var isCalendarOpen = false
+    /// 編集中に画面が狭くなったため、シートを出さずに待っているか。
+    @State private var isSheetDeferred = false
+    /// カレンダーをサイドバーに出すか。大きさが分かるまではnil。
+    @State private var usesSidebar: Bool?
+    /// 列が1つにまとめられているか。折りたたみの途中でツールバーを変えると入力が途切れるため、終わってから更新する。
+    @State private var isSingleColumn = false
+    @State private var screenSize: CGSize?
+    /// 回転や折りたたみの途中か。画面の更新を待たずに読めるよう、参照で持つ。
+    @State private var screenTransition = ScreenTransition()
+    @State private var isEditingText = false
     @State private var hasVerticalToolbar = false
     @State private var isKeyboardShown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showEditorSettings = false
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
@@ -106,9 +116,34 @@ struct ContentView: View {
                     customInputSound: $editorCustomInputSound
                 )
             }
-            .sheet(isPresented: $showNavigator) {
-                calendarNavigator(onDone: { showNavigator = false })
+            .sheet(isPresented: calendarSheetBinding) {
+                NavigationStack {
+                    calendarNavigator(onDone: { setCalendar(false) })
+                }
+                .fullScreenCover(isPresented: spacePickerBinding(inSidebar: false), onDismiss: finishPickingFolder) {
+                    spacePicker
+                }
             }
+            .fullScreenCover(isPresented: spacePickerBinding(inSidebar: true), onDismiss: finishPickingFolder) {
+                spacePicker
+            }
+    }
+
+    private var spacePicker: some View {
+        DocumentPickerView(
+            initialDirectory: spaceManager.spaceURL?.deletingLastPathComponent()
+        ) { pickedURL in
+            pickedFolderURL = pickedURL
+            showSpacePicker = false
+        }
+    }
+
+    /// シートの表示中は、その上からしかフォルダ選択を出せないため、表示元を分ける。
+    private func spacePickerBinding(inSidebar: Bool) -> Binding<Bool> {
+        Binding(
+            get: { showSpacePicker && usesSidebar == inSidebar },
+            set: { showSpacePicker = $0 }
+        )
     }
 
     private func applyEditorObservers<Content: View>(_ content: Content) -> some View {
@@ -180,30 +215,27 @@ struct ContentView: View {
             }
     }
 
-    private var canShowCalendarPanel: Bool {
-        AdaptiveLayout.showsCalendarBesideEditor(in: screenSize)
-    }
-
-    /// 編集中の入力欄が作り直されないよう、editorScreenは常に同じ位置に置く。
+    /// 編集中の入力欄が作り直されないよう、表示方式によらず同じNavigationSplitViewに置く。
+    /// 横長の広い画面ではサイドバーを使い、それ以外では日記だけを出してカレンダーはシートにする。
     private var mainScreen: some View {
-        HStack(spacing: 0) {
-            // フォルダ選択中に閉じられても、選び終わるまではパネルを残す。
-            if showCalendarPanel && (canShowCalendarPanel || showSpacePicker) {
-                HStack(spacing: 0) {
-                    calendarNavigator(onDone: { setCalendarPanel(false) })
-                        .frame(width: AdaptiveLayout.calendarPanelWidth(in: screenSize, isPartiallyFolded: isPartiallyFolded))
-                    Divider()
-                        .ignoresSafeArea()
-                }
-                .transition(.move(edge: .leading))
-                .zIndex(1)
-            }
+        NavigationSplitView(
+            columnVisibility: columnVisibilityBinding,
+            preferredCompactColumn: .constant(.detail)
+        ) {
+            calendarNavigator(onDone: { setCalendar(false) })
+                .toolbar(removing: removedSidebarToggle)
+        } detail: {
             editorScreen
+                .toolbar(removing: removedSidebarToggle)
+                .navigationBarBackButtonHidden(usesSidebar != true)
+                .background(SidebarGestureSetting(isEnabled: usesSidebar == true))
         }
         .background {
-            Color.clear
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
-                .ignoresSafeArea()
+            WindowSizeObserver(transition: screenTransition) { size in
+                screenSize = size
+                updateCalendarPlacement(for: size)
+            }
+            .ignoresSafeArea()
         }
         .background {
             Color.clear
@@ -212,29 +244,82 @@ struct ContentView: View {
                 } action: { isKeyboardShown = $0 }
         }
         .onVerticalToolbarChange { hasVerticalToolbar = $0 }
-        .onPartialFoldChange { isPartiallyFolded = $0 }
-        .onChange(of: canShowCalendarPanel) { _, canShow in
-            // シートを開いたまま画面が広がったら、横並びに切り替える。
-            if canShow && showNavigator && !showSpacePicker {
-                showNavigator = false
-                showCalendarPanel = true
+        .onChange(of: horizontalSizeClass) { _, _ in
+            updateCalendarPlacement(for: screenSize)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { _ in
+            isEditingText = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidEndEditingNotification)) { _ in
+            isEditingText = false
+        }
+    }
+
+    /// 実際の画面の大きさから、サイドバーとシートを切り替える。
+    private func updateCalendarPlacement(for size: CGSize?) {
+        // フォルダ選択中に表示元が消えないよう、選び終わるまで切り替えない。
+        guard let size, usesSidebar == nil || !showSpacePicker else {
+            return
+        }
+        // 回転中に列とシートを切り替えると反映されないことがあるため、終わってから確定した大きさで切り替える。
+        guard !screenTransition.isActive else {
+            return
+        }
+        isSingleColumn = horizontalSizeClass == .compact
+        // 1列にまとめられる幅ではサイドバーを並べられないので、シートを使う。
+        let fitsSidebar = AdaptiveLayout.showsCalendarBesideEditor(in: size) && !isSingleColumn
+        guard fitsSidebar != usesSidebar else {
+            return
+        }
+        // 入力の途中でシートが本文を覆わないようにする。開いていたことは覚えておき、広げたら戻す。
+        isSheetDeferred = !fitsSidebar && isCalendarOpen && isEditingText
+        usesSidebar = fitsSidebar
+    }
+
+    private var columnVisibilityBinding: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { usesSidebar == true && isCalendarOpen ? .all : .detailOnly },
+            set: { visibility in
+                // 狭い画面への切り替えでシステムが列を隠しても、開いていたことは残す。
+                guard usesSidebar == true, horizontalSizeClass != .compact, !screenTransition.isActive else {
+                    return
+                }
+                isCalendarOpen = visibility != .detailOnly
             }
+        )
+    }
+
+    private var calendarSheetBinding: Binding<Bool> {
+        Binding(
+            // 設定を開いたまま狭くなったときは、設定を閉じてから出す。
+            get: { usesSidebar == false && isCalendarOpen && !isSheetDeferred && !showEditorSettings },
+            set: { isPresented in
+                // サイドバーへの切り替えで閉じるときは、開いた状態を引き継ぐ。
+                if !isPresented && usesSidebar == false {
+                    isCalendarOpen = false
+                }
+            }
+        )
+    }
+
+    private var isCalendarVisible: Bool {
+        isCalendarOpen && !isSheetDeferred
+    }
+
+    private func setCalendar(_ isShown: Bool) {
+        withAnimation {
+            isSheetDeferred = false
+            isCalendarOpen = isShown
         }
     }
 
-    /// 手動の開閉だけをスライドさせる。折りたたみに伴う切り替えはシステムの動きに任せる。
-    private func setCalendarPanel(_ isShown: Bool) {
-        withAnimation(reduceMotion ? nil : .default) {
-            showCalendarPanel = isShown
+    /// シートを使う画面と、カレンダーの項目があるMenuを出している間は、標準のサイドバーボタンを出さない。
+    /// 1列の画面にはもともと出ない。そこで取り除いておくと、広げたときに戻らないため、何も指定しない。
+    private var removedSidebarToggle: ToolbarDefaultItemKind? {
+        guard let usesSidebar, !isSingleColumn else {
+            return nil
         }
-    }
-
-    private func toggleCalendar() {
-        if canShowCalendarPanel {
-            setCalendarPanel(!showCalendarPanel)
-        } else {
-            showNavigator = true
-        }
+        return usesSidebar && !usesCompactToolbar ? nil : .sidebarToggle
     }
 
     /// iPhone Duoの縦バーは、キーボードが出ると入り切らない項目を自動の「…」に移す。
@@ -252,9 +337,9 @@ struct ContentView: View {
     }
 
     private var calendarButton: some View {
-        Button(showCalendarPanel && canShowCalendarPanel ? "カレンダーを閉じる" : "カレンダー", systemImage: "calendar") {
+        Button(isCalendarVisible ? "カレンダーを閉じる" : "カレンダー", systemImage: "calendar") {
             diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-            toggleCalendar()
+            setCalendar(!isCalendarVisible)
         }
     }
 
@@ -281,70 +366,71 @@ struct ContentView: View {
     }
 
     private var editorScreen: some View {
-        NavigationStack {
-            ZStack {
-                editorBackgroundColor
-                    .ignoresSafeArea()
-                    .foregroundStyle(editorTextColor)
-                EditorTextView(
-                    text: $diaryState.editorText,
-                    selectedDate: diaryState.selectedDate,
-                    fontSize: editorFontSize,
-                    lineSpacing: editorLineSpacing,
-                    fontName: editorFontName,
-                    textColor: editorTextColor,
-                    extraHorizontalInset: editorHorizontalPadding,
-                    isEditable: true,
-                    inputSoundSettings: EditorInputSoundSettings(
-                        mode: KeyInputSoundMode(rawValue: editorInputSoundMode) ?? .custom,
-                        customSound: CustomKeyInputSound(rawValue: editorCustomInputSound) ?? .typewriterSoft
-                    ),
-                    healthKitSettings: HealthKitDataSettings(
-                        stepCount: healthStepCount,
-                        walkingDistance: healthWalkingDistance,
-                        heartRate: healthHeartRate,
-                        sleepAnalysis: healthSleepAnalysis,
-                        bodyMass: healthBodyMass,
-                        height: healthHeight,
-                        workouts: healthWorkouts
-                    )
+        ZStack {
+            editorBackgroundColor
+                .ignoresSafeArea()
+                .foregroundStyle(editorTextColor)
+            EditorTextView(
+                text: $diaryState.editorText,
+                selectedDate: diaryState.selectedDate,
+                fontSize: editorFontSize,
+                lineSpacing: editorLineSpacing,
+                fontName: editorFontName,
+                textColor: editorTextColor,
+                extraHorizontalInset: editorHorizontalPadding,
+                isEditable: true,
+                inputSoundSettings: EditorInputSoundSettings(
+                    mode: KeyInputSoundMode(rawValue: editorInputSoundMode) ?? .custom,
+                    customSound: CustomKeyInputSound(rawValue: editorCustomInputSound) ?? .typewriterSoft
+                ),
+                healthKitSettings: HealthKitDataSettings(
+                    stepCount: healthStepCount,
+                    walkingDistance: healthWalkingDistance,
+                    heartRate: healthHeartRate,
+                    sleepAnalysis: healthSleepAnalysis,
+                    bodyMass: healthBodyMass,
+                    height: healthHeight,
+                    workouts: healthWorkouts
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.vertical, 8)
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.vertical, 8)
+        }
+        .ignoresSafeArea(.container, edges: .vertical)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(editorTitle)
+                    .foregroundStyle(editorTextColor)
             }
-            .ignoresSafeArea(.container, edges: .vertical)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(editorTitle)
-                        .foregroundStyle(editorTextColor)
-                }
-                if usesCompactToolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Menu("日記の操作", systemImage: "ellipsis") {
-                            calendarButton
-                            previousDayButton
-                            nextDayButton
-                            Divider()
-                            settingsButton
-                        }
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        todayButton
-                    }
-                } else {
-                    ToolbarItem(placement: .primaryAction) {
-                        settingsButton
-                    }
-                    ToolbarSpacer(.flexible, placement: .primaryAction)
-                    ToolbarItemGroup(placement: .primaryAction) {
+            if usesCompactToolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("日記の操作", systemImage: "ellipsis") {
                         calendarButton
-                        todayButton
-                    }
-                    ToolbarSpacer(.flexible, placement: .primaryAction)
-                    ToolbarItemGroup(placement: .primaryAction) {
                         previousDayButton
                         nextDayButton
+                        Divider()
+                        settingsButton
                     }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    todayButton
+                }
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    settingsButton
+                }
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+                ToolbarItemGroup(placement: .primaryAction) {
+                    // サイドバーを使う画面では、標準のサイドバーボタンと重複するため出さない。
+                    if usesSidebar != true {
+                        calendarButton
+                    }
+                    todayButton
+                }
+                ToolbarSpacer(.flexible, placement: .primaryAction)
+                ToolbarItemGroup(placement: .primaryAction) {
+                    previousDayButton
+                    nextDayButton
                 }
             }
         }
@@ -354,27 +440,23 @@ struct ContentView: View {
     }
 
     private func calendarNavigator(onDone: @escaping () -> Void) -> some View {
-        NavigationStack {
-            CalendarScreen(
-                spaceURL: spaceManager.spaceURL,
-                accessURL: spaceManager.scopeURL,
-                selectedDate: $diaryState.selectedDate,
-                selectedFileStatus: $diaryState.selectedFileStatus,
-                selectedFileURL: $diaryState.selectedFileURL,
-                onSelectDate: { date in
-                    diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                },
-                diaryCountProvider: diaryCountProvider,
-                onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL) },
-                onSelectFolder: { showSpacePicker = true },
-                showSpacePicker: $showSpacePicker,
-                onPickFolder: { spaceManager.handlePickedFolder($0) },
-                onFilesDeleted: {
-                    diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
-                },
-                onDone: onDone
-            )
-        }
+        CalendarScreen(
+            spaceURL: spaceManager.spaceURL,
+            accessURL: spaceManager.scopeURL,
+            selectedDate: $diaryState.selectedDate,
+            selectedFileStatus: $diaryState.selectedFileStatus,
+            selectedFileURL: $diaryState.selectedFileURL,
+            onSelectDate: { date in
+                diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            },
+            diaryCountProvider: diaryCountProvider,
+            onSelectToday: { diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL) },
+            onSelectFolder: { showSpacePicker = true },
+            onFilesDeleted: {
+                diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
+            },
+            onDone: onDone
+        )
     }
 
     private var diaryCountProvider: (Date) -> Int {
@@ -386,13 +468,151 @@ struct ContentView: View {
         }
     }
 
-
     private func presentSpacePickerIfNeeded() {
         guard spaceManager.spaceURL == nil else {
             return
         }
-        showNavigator = true
+        setCalendar(true)
         showSpacePicker = true
+    }
+
+    private func finishPickingFolder() {
+        // 選択中に回転や折りたたみがあれば、ここで反映する。
+        updateCalendarPlacement(for: screenSize)
+        guard let pickedFolderURL else {
+            return
+        }
+        self.pickedFolderURL = nil
+        spaceManager.handlePickedFolder(pickedFolderURL)
+    }
+}
+
+@MainActor
+private final class ScreenTransition {
+    var isActive = false
+}
+
+/// ウインドウの実際の大きさを通知する。回転や折りたたみの間は待ち、終わった時点の大きさを必ず通知する。
+private struct WindowSizeObserver: UIViewControllerRepresentable {
+    let transition: ScreenTransition
+    let onChange: (CGSize) -> Void
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller(transition: transition, onChange: onChange)
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.onChange = onChange
+    }
+
+    final class Controller: UIViewController {
+        var onChange: (CGSize) -> Void
+        private let transition: ScreenTransition
+        private var transitionCount = 0
+        private var reportedSize: CGSize?
+
+        init(transition: ScreenTransition, onChange: @escaping (CGSize) -> Void) {
+            self.transition = transition
+            self.onChange = onChange
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            scheduleReport()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            scheduleReport()
+        }
+
+        override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            transitionCount += 1
+            transition.isActive = true
+            let isQueued = coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                self?.finishTransition()
+            }
+            if !isQueued {
+                DispatchQueue.main.async { [weak self] in
+                    self?.finishTransition()
+                }
+            }
+        }
+
+        private func finishTransition() {
+            transitionCount -= 1
+            guard transitionCount == 0 else {
+                return
+            }
+            transition.isActive = false
+            // 大きさが同じでも、回転中に見送った切り替えを反映できるよう通知し直す。
+            reportedSize = nil
+            scheduleReport()
+        }
+
+        /// SwiftUIの更新中に状態を変えないよう、次の周回で通知する。
+        private func scheduleReport() {
+            DispatchQueue.main.async { [weak self] in
+                self?.report()
+            }
+        }
+
+        private func report() {
+            guard !transition.isActive, let size = view.window?.bounds.size, size != reportedSize else {
+                return
+            }
+            reportedSize = size
+            onChange(size)
+        }
+    }
+}
+
+/// シートを使う画面で、画面端のスワイプからサイドバーが出ないようにする。SwiftUIには同じ設定がない。
+private struct SidebarGestureSetting: UIViewControllerRepresentable {
+    let isEnabled: Bool
+
+    func makeUIViewController(context: Context) -> Controller {
+        Controller()
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.isEnabled = isEnabled
+        controller.apply()
+    }
+
+    final class Controller: UIViewController {
+        var isEnabled = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            apply()
+        }
+
+        func apply() {
+            guard let splitViewController, splitViewController.presentsWithGesture != isEnabled else {
+                return
+            }
+            splitViewController.presentsWithGesture = isEnabled
+        }
     }
 }
 
@@ -453,8 +673,6 @@ private struct CalendarScreen: View {
     let diaryCountProvider: (Date) -> Int
     let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
-    @Binding var showSpacePicker: Bool
-    let onPickFolder: (URL) -> Void
     let onFilesDeleted: () -> Void
     let onDone: () -> Void
     @State private var editMode: EditMode = .inactive
@@ -550,16 +768,6 @@ private struct CalendarScreen: View {
         }
         .onChange(of: spaceURL?.path) { _, _ in
             refreshToken = UUID()
-        }
-        .fullScreenCover(isPresented: $showSpacePicker) {
-            DocumentPickerView(
-                initialDirectory: spaceURL?.deletingLastPathComponent()
-            ) { pickedURL in
-                if let pickedURL {
-                    onPickFolder(pickedURL)
-                }
-                showSpacePicker = false
-            }
         }
     }
 

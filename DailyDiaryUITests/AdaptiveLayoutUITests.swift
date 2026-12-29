@@ -22,9 +22,11 @@ class DiaryUITestCase: XCTestCase {
         XCUIDevice.shared.orientation = orientation
         app = XCUIApplication()
         app.launchEnvironment["UITEST_DIARY_SEED"] = diary
-        // 前回のテストで選んだ日付を引き継がない
         app.launchEnvironment["UITEST_EXTRA_KEYBOARD_HEIGHT"] = "\(extra)"
+        // 前回のテストで選んだ日付を引き継がない
         app.launchArguments += ["-SelectedDate", "none"]
+        // 標準のサイドバーボタンなど、システムの文言も日本語で探す
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launch()
         XCTAssertTrue(editor.waitForExistence(timeout: 15))
     }
@@ -114,11 +116,41 @@ class DiaryUITestCase: XCTestCase {
         add(attachment)
     }
 
+    /// 横長の広い画面だけに出る、標準のサイドバーボタン。
+    /// 文言はアプリの対応言語で変わるため、英語と日本語の両方で探す。
+    var sidebarToggle: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Show Sidebar", "サイドバーを表示"])).firstMatch
+    }
+
+    /// サイドバーを使う画面では標準のボタン、シートを使う画面ではカレンダーボタンから開く。
     @MainActor
     func openCalendar() {
-        app.buttons["カレンダー"].firstMatch.tap()
+        let button = app.buttons["カレンダー"].firstMatch
+        if button.exists {
+            button.tap()
+        } else {
+            XCTAssertTrue(sidebarToggle.waitForExistence(timeout: 5), "カレンダーを開くボタンがない")
+            sidebarToggle.tap()
+        }
         XCTAssertTrue(app.staticTexts["カレンダー"].waitForExistence(timeout: 5))
         sleep(1)
+    }
+
+    /// カレンダーが日記の左に並び、日記を隠していないこと。幅はシステムが決めるので固定しない。
+    @MainActor
+    func assertCalendarBesideEditor(_ name: String) {
+        XCTAssertTrue(app.staticTexts["カレンダー"].exists, name)
+        XCTAssertFalse(app.otherElements["PopoverDismissRegion"].exists, "シートではない \(name)")
+        XCTAssertTrue(editor.isHittable, name)
+        XCTAssertGreaterThanOrEqual(editor.frame.minX, app.collectionViews.firstMatch.frame.maxX - 1, name)
+    }
+
+    /// カレンダーが日記の上にシートで出ていること。
+    @MainActor
+    func assertCalendarSheet(_ name: String) {
+        XCTAssertTrue(app.staticTexts["カレンダー"].waitForExistence(timeout: 5), name)
+        XCTAssertFalse(editor.exists && editor.isHittable, name)
+        XCTAssertFalse(sidebarToggle.exists && sidebarToggle.isHittable, name)
     }
 
     /// 自動の「…」はキーボード表示中に反応しないため、出ないこと。
@@ -222,9 +254,10 @@ final class FoldEditingUITests: DiaryUITestCase {
         fold(CGFloat.pi)
         openCalendar()
         capture("bar-open-nokeyboard")
-        for title in ["設定", "カレンダーを閉じる", "前日", "翌日"] {
+        for title in ["設定", "前日", "翌日"] {
             XCTAssertTrue(app.buttons[title].isHittable, title)
         }
+        XCTAssertFalse(app.buttons["カレンダーを閉じる"].exists, "標準のサイドバーボタンと重複しない")
         assertNoOverflow("キーボードなし")
 
         beginEditing(y: 0.25)
@@ -256,14 +289,14 @@ final class FoldEditingUITests: DiaryUITestCase {
         capture("settings-open")
     }
 
-    /// ボタンと「完了」での開閉。選択範囲は開閉後も残ること。
+    /// 標準のサイドバーボタンと「完了」での開閉。選択範囲は開閉後も残ること。
     @MainActor
-    func testPanelSlidesAndKeepsSelection() {
+    func testSidebarTogglesAndKeepsSelection() {
         launch("SELECTED")
         fold(CGFloat.pi)
         for _ in 0..<2 {
             openCalendar()
-            XCTAssertGreaterThanOrEqual(editor.frame.minX, 360)
+            assertCalendarBesideEditor("sidebar")
             app.buttons["完了"].firstMatch.tap()
             sleep(1)
             XCTAssertFalse(app.staticTexts["カレンダー"].exists)
@@ -335,34 +368,65 @@ final class FoldCalendarUITests: DiaryUITestCase {
     }
 
     @MainActor
-    func testSheetBecomesPanelAndBack() {
+    func testSheetBecomesSidebarAndBack() {
         launch()
         openCalendar()
         capture("calendar-closed")
         fold(CGFloat.pi)
         capture("calendar-open")
-        XCTAssertTrue(app.staticTexts["カレンダー"].exists)
-        XCTAssertTrue(editor.isHittable)
-        XCTAssertGreaterThanOrEqual(editor.frame.minX, 360)
+        assertCalendarBesideEditor("open")
 
         beginEditing()
-        app.typeText("PANEL")
+        app.typeText("SIDEBAR")
         capture("calendar-open-typing")
         fold(CGFloat.pi / 2)
         capture("calendar-half")
+        assertCalendarBesideEditor("half")
         fold(0)
         capture("calendar-reclosed")
+        XCTAssertFalse(app.staticTexts["カレンダー"].exists, "入力中はシートで本文を覆わない")
+        // サイドバーを出したまま閉じると、キーボードも閉じることがある
+        beginEditing()
         app.typeText("KEPT")
-        XCTAssertTrue(editorText.contains("PANELKEPT"))
+        XCTAssertTrue(editorText.contains("SIDEBAR") && editorText.contains("KEPT"))
 
         fold(CGFloat.pi)
+        assertCalendarBesideEditor("reopened")
         chooseFromMenu("前日", "reopened")
         XCTAssertEqual(editorText, "", "前日には日記がない")
         capture("calendar-previous-day")
         app.buttons["今日"].firstMatch.tap()
         sleep(1)
-        XCTAssertTrue(editorText.contains("PANELKEPT"))
+        XCTAssertTrue(editorText.contains("SIDEBAR") && editorText.contains("KEPT"))
         XCTAssertTrue(app.staticTexts["カレンダー"].exists)
+    }
+
+    /// 開いたまま縦長にするとシート、横長に戻すとサイドバーになり、開閉の状態を引き継ぐこと。
+    @MainActor
+    func testRotationSwitchesSidebarAndSheet() {
+        launch()
+        fold(CGFloat.pi)
+        openCalendar()
+        assertCalendarBesideEditor("wide")
+        for round in 0..<2 {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(3)
+            capture("rotation-tall-\(round)")
+            assertCalendarSheet("tall-\(round)")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(3)
+            capture("rotation-wide-\(round)")
+            assertCalendarBesideEditor("wide-\(round)")
+        }
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        app.buttons["完了"].firstMatch.tap()
+        sleep(1)
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        XCTAssertFalse(app.staticTexts["カレンダー"].exists, "閉じたことも引き継ぐ")
+        XCTAssertTrue(sidebarToggle.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -370,6 +434,7 @@ final class FoldCalendarUITests: DiaryUITestCase {
         launch(orientation: .landscapeLeft)
         openCalendar()
         capture("calendar-closed-landscape")
+        assertCalendarSheet("closed-landscape")
     }
 }
 
