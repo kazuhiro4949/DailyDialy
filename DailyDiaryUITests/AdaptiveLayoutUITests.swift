@@ -43,6 +43,32 @@ class DiaryUITestCase: XCTestCase {
         XCTFail("キーボードが表示されない")
     }
 
+    /// 本文の余白からキーボードの上へ、指を離さずゆっくり下ろす。
+    @MainActor
+    func dragKeyboardDown() {
+        let start = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.97))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// 短文でも、下へのドラッグでキーボードを閉じ、続きから編集できること。
+    @MainActor
+    func checkDragDismissAndEditAgain(_ name: String) {
+        beginEditing()
+        app.typeText("A")
+        let text = editorText
+        dragKeyboardDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), name)
+        capture("dismiss-\(name)")
+        XCTAssertEqual(editorText, text, name)
+
+        beginEditing()
+        app.typeText("B")
+        XCTAssertEqual(editorText.count, text.count + 1, name)
+        XCTAssertTrue(editorText.contains("B"), name)
+        capture("edit-again-\(name)")
+    }
+
     @MainActor
     func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -115,6 +141,17 @@ final class FoldEditingUITests: DiaryUITestCase {
     }
 
     @MainActor
+    func testDragDismissesKeyboardClosedAndOpen() {
+        launch("短い日記")
+        checkDragDismissAndEditAgain("closed")
+        fold(CGFloat.pi)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        checkDragDismissAndEditAgain("open")
+        fold(0)
+        checkDragDismissAndEditAgain("reclosed")
+    }
+
+    @MainActor
     func testCaretStaysVisibleFromOpenRotated() {
         launch()
         fold(CGFloat.pi)
@@ -180,6 +217,12 @@ final class FoldCalendarUITests: DiaryUITestCase {
 }
 
 final class CommonDeviceUITests: DiaryUITestCase {
+    @MainActor
+    func testDragDismissesKeyboardWithShortText() {
+        launch("短い日記")
+        checkDragDismissAndEditAgain("short")
+    }
+
     @MainActor
     func testListButtonsAfterEmoji() {
         launch("😀")

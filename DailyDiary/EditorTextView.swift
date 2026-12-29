@@ -25,7 +25,9 @@ struct EditorTextView: UIViewRepresentable {
         let textView = UITextView()
         textView.backgroundColor = .clear
         textView.isScrollEnabled = true
+        // 短文でも下へドラッグでき、キーボードが指に追従して閉じる。
         textView.alwaysBounceVertical = true
+        textView.keyboardDismissMode = .interactive
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
         textView.contentInset = .zero
@@ -163,6 +165,8 @@ struct EditorTextView: UIViewRepresentable {
         weak var textView: UITextView?
         var healthButtonItem: UIBarButtonItem?
         var appliedStyle: TextStyle?
+        /// ドラッグ開始時のキーボード上端(ウインドウ座標)
+        private var keyboardTopAtDragStart: CGFloat?
         var selectedDate: Date
         var inputSoundSettings: EditorInputSoundSettings
         var healthKitSettings: HealthKitDataSettings
@@ -177,6 +181,30 @@ struct EditorTextView: UIViewRepresentable {
             self.selectedDate = selectedDate
             self.inputSoundSettings = inputSoundSettings
             self.healthKitSettings = healthKitSettings
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            keyboardTopAtDragStart = scrollView.isFirstResponder
+                ? scrollView.convert(scrollView.bounds, to: nil).maxY
+                : nil
+        }
+
+        /// Duoを開閉した後は、.interactiveで下げ切ったキーボードを指を離した時点でUIKitが戻してしまう。
+        /// 十分に下げて離したときは、明示的に編集を終える。
+        func scrollViewWillEndDragging(
+            _ scrollView: UIScrollView,
+            withVelocity velocity: CGPoint,
+            targetContentOffset: UnsafeMutablePointer<CGPoint>
+        ) {
+            guard let top = keyboardTopAtDragStart, let window = scrollView.window else { return }
+            keyboardTopAtDragStart = nil
+            let pan = scrollView.panGestureRecognizer
+            let pulled = pan.location(in: window).y - top
+            let speed = pan.velocity(in: window).y
+            let isPastHalf = pulled > (window.bounds.height - top) / 2
+            if pulled > 0, speed >= 0, isPastHalf || speed > 300 {
+                scrollView.resignFirstResponder()
+            }
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -324,7 +352,11 @@ final class ReadableTextContainerView: UIView {
 
     override func layoutSubviews() {
         // この時点のtextViewはまだ変更前の大きさなので、見ていた位置を記録できる。
-        let anchor = laidOutSize != .zero && laidOutSize != bounds.size ? currentAnchor() : nil
+        // ドラッグでキーボードを閉じる間は高さだけが変わる。指の動きを優先し、位置を戻さない。
+        let isScrolling = textView.map { $0.isDragging || $0.isDecelerating } ?? false
+        let isDraggingKeyboard = isScrolling && laidOutSize.width == bounds.width
+        let needsRestore = laidOutSize != .zero && laidOutSize != bounds.size && !isDraggingKeyboard
+        let anchor = needsRestore ? currentAnchor() : nil
         laidOutSize = bounds.size
 
         super.layoutSubviews()
