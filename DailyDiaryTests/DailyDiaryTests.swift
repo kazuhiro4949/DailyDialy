@@ -228,7 +228,9 @@ struct EditorResizeTests {
         textView.becomeFirstResponder()
         textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
         try await Task.sleep(for: .milliseconds(400))
-        let y = try caret().minY - textView.adjustedContentInset.top
+        // スクロールできる範囲を超えないよう、半行ぶん手前で止める。
+        let halfLine = try #require(textView.font).lineHeight / 2
+        let y = try caret().minY - textView.adjustedContentInset.top - halfLine
         textView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
     }
 
@@ -236,7 +238,7 @@ struct EditorResizeTests {
         let text = textView.text
         let lineHeight = try #require(textView.font).lineHeight
         func expectSpace(_ visibleHeight: CGFloat) {
-            #expect(abs(textView.textContainerInset.bottom - (visibleHeight - lineHeight)) < 1)
+            #expect(abs(textView.textContainerInset.bottom - (visibleHeight - lineHeight * 1.5)) < 1)
         }
         textView.contentInset.top = 82
         let sizes: [(CGFloat, CGFloat)] = [(382, 662), (382, 305), (867, 653), (867, 372)]
@@ -251,7 +253,8 @@ struct EditorResizeTests {
                 try await Task.sleep(for: .milliseconds(50))
             }
             let end = textView.caretRect(for: textView.endOfDocument)
-            #expect(abs(end.minY - visible.minY) < 4, "\(width)x\(height)")
+            // caretRectは行より1ptほど上にはみ出す
+            #expect(end.minY >= visible.minY - 2 && end.minY < visible.minY + lineHeight, "\(width)x\(height)")
         }
         // 大きさは同じままバーの高さだけが変わる場合
         textView.contentInset.top = 66

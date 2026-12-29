@@ -382,6 +382,7 @@ struct KeyboardToolbar: View {
 /// 本文の下に、表示領域の高さに相当する余白を持つテキストビュー。末尾の行も画面の上までスクロールできる。
 ///
 /// 余白は表示領域の高さから1行分を引く。最下部でも末尾の行が上端に残り、画面が空白だけにならない。
+/// 日本語の代替フォントや行間で実際の行はlineHeightより高くなるため、1.5倍を1行分とみなす。
 /// contentInset.bottomは使わない。UIKitがカーソルを見せる範囲から除くため、入力のたびに行が上端へ飛んでしまう。
 /// textContainerInset.bottomなら余白も本文と同じスクロール範囲として扱われ、本文の文字列も変わらない。
 final class DiaryTextView: UITextView {
@@ -407,7 +408,7 @@ final class DiaryTextView: UITextView {
 
     private func updateBottomSpace() {
         // スクロール中も呼ばれるため、高さが変わったときだけ設定する。
-        let space = max(0, visibleHeight - (font?.lineHeight ?? 0))
+        let space = max(0, visibleHeight - (font?.lineHeight ?? 0) * 1.5)
         guard abs(textContainerInset.bottom - space) > 0.5 else { return }
         textContainerInset.bottom = space
     }
