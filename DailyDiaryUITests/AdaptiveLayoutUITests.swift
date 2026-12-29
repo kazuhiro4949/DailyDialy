@@ -361,6 +361,35 @@ final class FoldEditingUITests: DiaryUITestCase {
     }
 }
 
+final class FoldBottomSpaceUITests: DiaryUITestCase {
+    override func setUpWithError() throws {
+        try XCTSkipIf(XCUIDevice.shared.hinge == nil, "折りたたみ端末のみ")
+        XCUIDevice.shared.hinge?.angle = 0
+    }
+
+    /// 末尾の行を上へ送った状態で開閉しても、末尾から入力を続けられること。
+    @MainActor
+    func testTypingAtScrolledEndAcrossFolding() {
+        launch()
+        for _ in 0..<8 { editor.swipeUp(velocity: .fast) }
+        capture("fold-end-scrolled")
+        beginEditing(y: 0.5)
+        app.typeText("END")
+        var expected = Self.longDiary + "END"
+        for (index, angle) in [CGFloat.pi, 0].enumerated() {
+            fold(angle)
+            capture("fold-end-\(index)")
+            app.typeText("\n\(index)")
+            expected += "\n\(index)"
+            capture("fold-end-typed-\(index)")
+            XCTAssertEqual(editorText, expected)
+        }
+        dragKeyboardDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        capture("fold-end-dismissed")
+    }
+}
+
 final class FoldCalendarUITests: DiaryUITestCase {
     override func setUpWithError() throws {
         try XCTSkipIf(XCUIDevice.shared.hinge == nil, "折りたたみ端末のみ")
@@ -439,6 +468,27 @@ final class FoldCalendarUITests: DiaryUITestCase {
 }
 
 final class CommonDeviceUITests: DiaryUITestCase {
+    /// 末尾の行を上までスクロールし、そのまま入力でき、余計な文字が増えないこと。
+    @MainActor
+    func testLastLineScrollsUpAndAcceptsInput() {
+        launch()
+        for _ in 0..<8 { editor.swipeUp(velocity: .fast) }
+        sleep(1)
+        capture("end-scrolled")
+        // 余白をタップすると末尾にカーソルが入る
+        beginEditing(y: 0.5)
+        app.typeText("END")
+        capture("end-typing")
+        XCTAssertEqual(editorText, Self.longDiary + "END")
+        editor.swipeUp(velocity: .slow)
+        app.typeText("\nNEXT")
+        capture("end-newline")
+        XCTAssertEqual(editorText, Self.longDiary + "END\nNEXT")
+        dragKeyboardDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        capture("end-dismissed")
+    }
+
     @MainActor
     func testDragDismissesKeyboardWithShortText() {
         launch("短い日記")

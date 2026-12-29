@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import DailyDiary
@@ -136,7 +137,7 @@ struct AdaptiveLayoutTests {
 struct EditorResizeTests {
     private let window: UIWindow
     private let container = ReadableTextContainerView()
-    private let textView = UITextView()
+    private let textView = DiaryTextView()
     private let line = "開閉しても読んでいた場所と入力位置を保つための、少し長めの検証用の文章です。"
 
     init() throws {
@@ -212,6 +213,159 @@ struct EditorResizeTests {
         textView.setContentOffset(CGPoint(x: 0, y: textView.caretRect(for: position).minY), animated: false)
         try await resize(382, 662)
         #expect(abs(textView.caretRect(for: position).minY - textView.contentOffset.y) < 40)
+    }
+
+    // MARK: 本文の下の余白
+
+    private var visible: CGRect { textView.bounds.inset(by: textView.adjustedContentInset) }
+
+    private func caret() throws -> CGRect {
+        textView.caretRect(for: try #require(textView.selectedTextRange?.end))
+    }
+
+    /// カーソルを末尾に置き、その行を表示領域の上端までスクロールする。
+    private func scrollLastLineToTop() async throws {
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+        try await Task.sleep(for: .milliseconds(400))
+        let y = try caret().minY - textView.adjustedContentInset.top
+        textView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+    }
+
+    @Test func bottomSpaceFollowsVisibleHeight() async throws {
+        let text = textView.text
+        let lineHeight = try #require(textView.font).lineHeight
+        func expectSpace(_ visibleHeight: CGFloat) {
+            #expect(abs(textView.textContainerInset.bottom - (visibleHeight - lineHeight)) < 1)
+        }
+        textView.contentInset.top = 82
+        let sizes: [(CGFloat, CGFloat)] = [(382, 662), (382, 305), (867, 653), (867, 372)]
+        for (width, height) in sizes {
+            try await resize(width, height)
+            expectSpace(height - 82)
+            // 最下部までスクロールすると、末尾の行が表示領域の上端に来る。
+            // contentSizeは末尾を表示するまで推定値なので、2回送る。
+            for _ in 0..<2 {
+                let y = textView.contentSize.height - textView.bounds.height
+                textView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let end = textView.caretRect(for: textView.endOfDocument)
+            #expect(abs(end.minY - visible.minY) < 4, "\(width)x\(height)")
+        }
+        // 大きさは同じままバーの高さだけが変わる場合
+        textView.contentInset.top = 66
+        expectSpace(372 - 66)
+        #expect(textView.contentInset.bottom == 0)
+        #expect(textView.text == text)
+    }
+
+    /// 上端まで送った末尾の行が、入力や改行で動かないこと。
+    @Test(arguments: ["あ", "\n", "\n\n\n"])
+    func typingAtEndKeepsScrolledPosition(input: String) async throws {
+        textView.contentInset.top = 82
+        try await resize(382, 400)
+        try await scrollLastLineToTop()
+        let offset = textView.contentOffset.y
+        for character in input {
+            textView.insertText(String(character))
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        #expect(abs(textView.contentOffset.y - offset) < 3)
+        #expect(try caret().minY >= visible.minY - 3 && caret().maxY <= visible.maxY)
+    }
+
+    /// 画面外のカーソルで入力したときは、余白ではなくカーソルの行が見えること。
+    @Test(arguments: ["あ", "\n"])
+    func typingRevealsOffscreenCaret(input: String) async throws {
+        textView.contentInset.top = 82
+        try await resize(382, 400)
+        try await scrollLastLineToTop()
+        textView.setContentOffset(CGPoint(x: 0, y: 500), animated: false)
+        textView.insertText(input)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try caret().minY >= visible.minY - 1 && caret().maxY <= visible.maxY + 3)
+        // 下端に現れるだけで、上端まで飛ばない
+        #expect(try caret().minY > visible.midY)
+    }
+
+    @Test func endAtTopSurvivesKeyboardAndFolding() async throws {
+        textView.contentInset.top = 82
+        try await resize(382, 662)
+        try await scrollLastLineToTop()
+        for (width, height) in [(382.0, 305.0), (867, 372), (867, 653), (382, 662)] {
+            try await resize(width, height)
+            #expect(try caret().minY >= visible.minY - 3 && caret().maxY <= visible.maxY + 1, "\(width)x\(height)")
+        }
+    }
+
+    @Test func switchingToShortDiaryShowsText() async throws {
+        textView.contentInset.top = 82
+        try await resize(382, 662)
+        textView.setContentOffset(CGPoint(x: 0, y: 2000), animated: false)
+        textView.text = "短い日記"
+        textView.contentOffset = CGPoint(x: 0, y: 2000)
+        textView.scrollBackToText()
+        #expect(textView.contentOffset.y == -82)
+    }
+}
+
+/// SwiftUIに載せた状態での、最初の表示位置と日記の切り替えのテスト。
+@MainActor
+struct EditorTextViewTests {
+    private static let long = (1...120).map { "\($0)行目 検証用の日記テキストです。" }.joined(separator: "\n")
+
+    private func makeEditor(_ text: String) -> some View {
+        EditorTextView(
+            text: .constant(text),
+            selectedDate: Date(),
+            fontSize: 20,
+            lineSpacing: 4,
+            fontName: "",
+            textColor: .primary,
+            extraHorizontalInset: 0,
+            isEditable: true,
+            inputSoundSettings: EditorInputSoundSettings(mode: .custom, customSound: .typewriterSoft),
+            healthKitSettings: HealthKitDataSettings(
+                stepCount: false, walkingDistance: false, heartRate: false, sleepAnalysis: false,
+                bodyMass: false, height: false, workouts: false
+            )
+        )
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+
+    private func findTextView(in view: UIView) -> DiaryTextView? {
+        (view as? DiaryTextView) ?? view.subviews.lazy.compactMap { findTextView(in: $0) }.first
+    }
+
+    private func show(_ text: String) async throws -> (UIWindow, UIHostingController<AnyView>, DiaryTextView) {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: AnyView(makeEditor(text)))
+        window.rootViewController = UINavigationController(rootViewController: host)
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .milliseconds(500))
+        return (window, host, try #require(findTextView(in: host.view)))
+    }
+
+    @Test(arguments: ["", "短い日記\n二行目", long])
+    func opensAtTop(text: String) async throws {
+        let (window, _, textView) = try await show(text)
+        defer { window.isHidden = true }
+        #expect(textView.adjustedContentInset.top > 0)
+        #expect(abs(textView.contentOffset.y + textView.adjustedContentInset.top) < 1)
+        #expect(textView.text == text)
+    }
+
+    /// 長い日記の末尾から短い日記へ切り替えても、本文が見えること。
+    @Test func switchingFromEndOfLongDiaryShowsShortDiary() async throws {
+        let (window, host, textView) = try await show(Self.long)
+        defer { window.isHidden = true }
+        textView.setContentOffset(CGPoint(x: 0, y: 2500), animated: false)
+        host.rootView = AnyView(makeEditor("短い日記"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(textView.text == "短い日記")
+        #expect(abs(textView.contentOffset.y + textView.adjustedContentInset.top) < 1)
     }
 }
 

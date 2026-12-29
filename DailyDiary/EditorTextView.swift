@@ -22,12 +22,13 @@ struct EditorTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let container = ReadableTextContainerView()
-        let textView = UITextView()
+        let textView = DiaryTextView()
         textView.backgroundColor = .clear
         textView.isScrollEnabled = true
         // 短文でも下へドラッグでき、キーボードが指に追従して閉じる。
         textView.alwaysBounceVertical = true
         textView.keyboardDismissMode = .interactive
+        // 下の余白はDiaryTextViewが表示領域の高さに合わせる。
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
         textView.contentInset = .zero
@@ -110,7 +111,8 @@ struct EditorTextView: UIViewRepresentable {
         if textWasReplaced {
             let offset = textView.contentOffset
             textView.text = text
-            textView.contentOffset = offset
+            // 大きさが決まる前に0を入れると、UIKitがその位置を保とうとして先頭の行がバーに隠れる。
+            if textView.bounds.height > 0 { textView.contentOffset = offset }
         }
         textView.isEditable = isEditable
         textView.isSelectable = isEditable
@@ -119,6 +121,8 @@ struct EditorTextView: UIViewRepresentable {
         // 画面サイズの変更だけで本文を触ると変換中の文字や選択に影響するため、必要なときだけ装飾し直す。
         let style = TextStyle(fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, color: UIColor(textColor))
         guard textWasReplaced || context.coordinator.appliedStyle != style else { return }
+        // 長い日記から短い日記へ切り替えたとき、下の余白だけが見える状態にしない。装飾で高さが決まった後に合わせる。
+        defer { if textWasReplaced { textView.scrollBackToText() } }
         context.coordinator.appliedStyle = style
 
         let paragraphStyle = NSMutableParagraphStyle()
@@ -375,9 +379,66 @@ struct KeyboardToolbar: View {
     }
 }
 
+/// 本文の下に、表示領域の高さに相当する余白を持つテキストビュー。末尾の行も画面の上までスクロールできる。
+///
+/// 余白は表示領域の高さから1行分を引く。最下部でも末尾の行が上端に残り、画面が空白だけにならない。
+/// contentInset.bottomは使わない。UIKitがカーソルを見せる範囲から除くため、入力のたびに行が上端へ飛んでしまう。
+/// textContainerInset.bottomなら余白も本文と同じスクロール範囲として扱われ、本文の文字列も変わらない。
+final class DiaryTextView: UITextView {
+    /// ナビゲーションバーなどに隠れない部分の高さ
+    private var visibleHeight: CGFloat {
+        max(0, bounds.height - adjustedContentInset.top - adjustedContentInset.bottom)
+    }
+
+    /// 余白を除いた、本文の下端。contentSizeは画面外の行の推定値を含むため使わない。
+    private var textBottom: CGFloat {
+        caretRect(for: endOfDocument).maxY
+    }
+
+    override func layoutSubviews() {
+        updateBottomSpace()
+        super.layoutSubviews()
+    }
+
+    override func adjustedContentInsetDidChange() {
+        super.adjustedContentInsetDidChange()
+        updateBottomSpace()
+    }
+
+    private func updateBottomSpace() {
+        // スクロール中も呼ばれるため、高さが変わったときだけ設定する。
+        let space = max(0, visibleHeight - (font?.lineHeight ?? 0))
+        guard abs(textContainerInset.bottom - space) > 0.5 else { return }
+        textContainerInset.bottom = space
+    }
+
+    /// 末尾が改行のとき、UIKitは最後の行から余白の下端までを見せようとして最下部へ飛ぶ。本文の範囲だけを見せる。
+    override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+        var rect = rect
+        if rect.minY < textBottom, rect.maxY > textBottom {
+            rect.size.height = textBottom - rect.minY
+        }
+        super.scrollRectToVisible(rect, animated: animated)
+    }
+
+    /// 余白まで進んでいたら、本文の末尾が表示領域の下端に来る位置(短文なら先頭)まで戻す。
+    func scrollBackToText() {
+        guard bounds.height > 0 else { return }
+        if let textLayoutManager {
+            textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+        }
+        layoutIfNeeded()
+        let top = -adjustedContentInset.top
+        let limit = max(top, textBottom - visibleHeight + top)
+        if contentOffset.y > limit {
+            setContentOffset(CGPoint(x: contentOffset.x, y: limit), animated: false)
+        }
+    }
+}
+
 /// ラッパービュー。幅に応じて左右の余白を決め、大きさが変わっても見ていた位置を保つ。
 final class ReadableTextContainerView: UIView {
-    weak var textView: UITextView?
+    weak var textView: DiaryTextView?
     var horizontalConstraints: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
     var extraHorizontalInset: CGFloat = 0 {
         didSet {
