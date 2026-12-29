@@ -315,7 +315,8 @@ final class ReadableTextContainerView: UIView {
     }
 
     private enum ScrollAnchor {
-        case caret
+        case top
+        case caret(wasAtTop: Bool)
         case text(UITextPosition)
     }
 
@@ -365,11 +366,14 @@ final class ReadableTextContainerView: UIView {
     private func currentAnchor() -> ScrollAnchor? {
         guard let textView else { return nil }
         let visible = visibleRect(of: textView)
+        let isAtTop = visible.minY <= 1
         if textView.isFirstResponder, let caret = caretRect(in: textView), caret.intersects(visible) {
-            return .caret
+            return .caret(wasAtTop: isAtTop)
         }
-        guard visible.minY > 0 else { return nil }
-        return textView.closestPosition(to: CGPoint(x: 0, y: visible.minY + 1)).map(ScrollAnchor.text)
+        if isAtTop { return .top }
+        // 上端が行の境目にあるとき前の行を拾わないよう、半行ぶん下を基準にする。
+        let halfLine = (textView.font?.lineHeight ?? 20) / 2
+        return textView.closestPosition(to: CGPoint(x: 0, y: visible.minY + halfLine)).map(ScrollAnchor.text)
     }
 
     private func restore(_ anchor: ScrollAnchor) {
@@ -379,19 +383,26 @@ final class ReadableTextContainerView: UIView {
             layoutManager.ensureLayout(for: layoutManager.documentRange)
         }
         textView.layoutIfNeeded()
-        let visible = visibleRect(of: textView)
+        let insets = textView.adjustedContentInset
+        var visible = visibleRect(of: textView)
         var offsetY = textView.contentOffset.y
         switch anchor {
-        case .caret:
+        case .top:
+            offsetY = -insets.top
+        case .caret(let wasAtTop):
             guard let caret = caretRect(in: textView) else { return }
+            if wasAtTop {
+                // 先頭を見ていたなら、カーソルが隠れない限り先頭のままにする。
+                offsetY = -insets.top
+                visible.origin.y = 0
+            }
             if caret.maxY > visible.maxY {
                 offsetY += caret.maxY - visible.maxY
-            } else if caret.minY < visible.minY {
+            } else if !wasAtTop, caret.minY < visible.minY {
                 offsetY -= visible.minY - caret.minY
             }
         case .text(let position):
             offsetY += textView.caretRect(for: position).minY - visible.minY
-            let insets = textView.adjustedContentInset
             let bottom = textView.contentSize.height + insets.bottom - textView.bounds.height
             offsetY = max(-insets.top, min(offsetY, bottom))
         }

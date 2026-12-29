@@ -184,6 +184,22 @@ struct EditorResizeTests {
         }
     }
 
+    @Test func topStaysAtTop() async throws {
+        textView.contentInset.top = 82
+        try await resize(382, 662)
+        textView.setContentOffset(CGPoint(x: 0, y: -82), animated: false)
+        textView.contentInset.top = 66
+        try await resize(867, 653)
+        #expect(textView.contentOffset.y == -66)
+
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        textView.contentInset.top = 82
+        try await resize(382, 305)
+        // カーソルは行より1ptほど上にはみ出し、フォーカス中はその分だけずれる
+        #expect(abs(textView.contentOffset.y + 82) < 2)
+    }
+
     @Test func readingPositionSurvivesFolding() async throws {
         try await resize(867, 653)
         let target = (textView.text as NSString).range(of: "60 開閉").location
