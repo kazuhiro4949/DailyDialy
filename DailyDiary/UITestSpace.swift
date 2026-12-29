@@ -8,6 +8,10 @@ import Foundation
 
 /// UIテスト専用の保存先。一時フォルダだけを使い、保存済みのブックマークには触れない。
 enum UITestSpace {
+    /// 実機の分割キーボードはシミュレータより高いので、UIテストではその分を足して同じ狭さを作る。
+    static let extraKeyboardHeight = ProcessInfo.processInfo.environment["UITEST_EXTRA_KEYBOARD_HEIGHT"]
+        .flatMap(Double.init).map { CGFloat($0) } ?? 0
+
     static func makeIfRequested() -> URL? {
         guard let seed = ProcessInfo.processInfo.environment["UITEST_DIARY_SEED"] else { return nil }
         let space = FileManager.default.temporaryDirectory

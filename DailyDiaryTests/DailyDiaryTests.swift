@@ -113,6 +113,11 @@ struct AdaptiveLayoutTests {
         #expect(AdaptiveLayout.showsCalendarBesideEditor(in: size) == besideEditor)
     }
 
+    @Test(arguments: [(0.0, false), (34, false), (98, false), (240, true), (376, true)])
+    func keyboardDetection(bottomInset: CGFloat, isShown: Bool) {
+        #expect(AdaptiveLayout.isKeyboardShown(bottomInset: bottomInset) == isShown)
+    }
+
     @Test func editorInset() {
         func inset(_ width: CGFloat, system: CGFloat = 0, user: CGFloat = 0, pad: Bool = false) -> CGFloat {
             AdaptiveLayout.editorInset(containerWidth: width, systemInset: system, userInset: user, isPad: pad)

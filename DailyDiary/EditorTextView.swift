@@ -352,6 +352,9 @@ struct KeyboardToolbar: View {
         Representable(toolbar: toolbar)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom)
+#if DEBUG
+            .padding(.bottom, UITestSpace.extraKeyboardHeight)
+#endif
     }
 
     static func makeHost(for toolbar: UIToolbar) -> UIHostingController<KeyboardToolbar> {

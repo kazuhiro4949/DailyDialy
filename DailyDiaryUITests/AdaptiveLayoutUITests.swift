@@ -18,11 +18,12 @@ class DiaryUITestCase: XCTestCase {
     }
 
     @MainActor
-    func launch(_ diary: String = DiaryUITestCase.longDiary, orientation: UIDeviceOrientation = .portrait) {
+    func launch(_ diary: String = DiaryUITestCase.longDiary, orientation: UIDeviceOrientation = .portrait, extra: Int = 0) {
         XCUIDevice.shared.orientation = orientation
         app = XCUIApplication()
         app.launchEnvironment["UITEST_DIARY_SEED"] = diary
         // 前回のテストで選んだ日付を引き継がない
+        app.launchEnvironment["UITEST_EXTRA_KEYBOARD_HEIGHT"] = "\(extra)"
         app.launchArguments += ["-SelectedDate", "none"]
         app.launch()
         XCTAssertTrue(editor.waitForExistence(timeout: 15))
@@ -115,8 +116,24 @@ class DiaryUITestCase: XCTestCase {
 
     @MainActor
     func openCalendar() {
-        app.buttons["Calendar"].firstMatch.tap()
+        app.buttons["カレンダー"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["カレンダー"].waitForExistence(timeout: 5))
+        sleep(1)
+    }
+
+    /// 自動の「…」はキーボード表示中に反応しないため、出ないこと。
+    @MainActor
+    func assertNoOverflow(_ name: String) {
+        XCTAssertFalse(app.buttons["BottomOverflowBarButtonItem"].exists, name)
+    }
+
+    @MainActor
+    func chooseFromMenu(_ title: String, _ name: String) {
+        app.buttons["日記の操作"].tap()
+        let item = app.buttons[title]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "メニューが開かない \(name) \(title)")
+        if title == "カレンダー" { capture("menu-\(name)") }
+        item.tap()
         sleep(1)
     }
 }
@@ -198,6 +215,100 @@ final class FoldEditingUITests: DiaryUITestCase {
         checkKeyboardToolbar("reclosed")
     }
 
+    /// 実機の分割キーボードと同じ狭さで、キーボードを出したまま日付とカレンダーを操作できること。
+    @MainActor
+    func testMenuWhileTypingBesideCalendar() {
+        launch("短い日記", extra: 80)
+        fold(CGFloat.pi)
+        openCalendar()
+        capture("bar-open-nokeyboard")
+        for title in ["設定", "カレンダーを閉じる", "前日", "翌日"] {
+            XCTAssertTrue(app.buttons[title].isHittable, title)
+        }
+        assertNoOverflow("キーボードなし")
+
+        beginEditing(y: 0.25)
+        app.typeText("A")
+        capture("bar-open-keyboard")
+        assertNoOverflow("キーボードあり")
+
+        chooseFromMenu("前日", "open")
+        XCTAssertEqual(editorText, "")
+        chooseFromMenu("翌日", "open")
+        XCTAssertTrue(editorText.contains("A"))
+
+        beginEditing(y: 0.25)
+        app.typeText("B")
+        let text = editorText
+        chooseFromMenu("カレンダーを閉じる", "open")
+        XCTAssertFalse(app.staticTexts["カレンダー"].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.typeText("C")
+        XCTAssertEqual(editorText.count, text.count + 1)
+        XCTAssertTrue(editorText.contains("BC"), "閉じても続きから入力できる")
+        chooseFromMenu("カレンダー", "open")
+        XCTAssertTrue(app.staticTexts["カレンダー"].exists)
+        app.typeText("D")
+        XCTAssertTrue(editorText.contains("BCD"), "開いても続きから入力できる")
+
+        chooseFromMenu("設定", "open")
+        XCTAssertTrue(app.staticTexts["エディタ設定"].waitForExistence(timeout: 5))
+        capture("settings-open")
+    }
+
+    /// ボタンと「完了」での開閉。選択範囲は開閉後も残ること。
+    @MainActor
+    func testPanelSlidesAndKeepsSelection() {
+        launch("SELECTED")
+        fold(CGFloat.pi)
+        for _ in 0..<2 {
+            openCalendar()
+            XCTAssertGreaterThanOrEqual(editor.frame.minX, 360)
+            app.buttons["完了"].firstMatch.tap()
+            sleep(1)
+            XCTAssertFalse(app.staticTexts["カレンダー"].exists)
+            XCTAssertLessThan(editor.frame.minX, 200)
+        }
+
+        beginEditing()
+        sleep(1)
+        editor.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 50, dy: 145 - editor.frame.minY)).doubleTap()
+        sleep(1)
+        capture("select-before")
+        chooseFromMenu("カレンダー", "select")
+        capture("select-opened")
+        chooseFromMenu("カレンダーを閉じる", "select")
+        capture("select-closed")
+        app.typeText("X")
+        XCTAssertEqual(editorText, "X", "選択したままなので置き換わる")
+    }
+
+    @MainActor
+    func testMenuWhileTypingClosed() {
+        launch("短い日記")
+        capture("bar-closed-nokeyboard")
+        assertNoOverflow("閉・キーボードなし")
+        beginEditing()
+        app.typeText("A")
+        capture("bar-closed-keyboard")
+        assertNoOverflow("閉・キーボードあり")
+        chooseFromMenu("前日", "closed")
+        XCTAssertEqual(editorText, "")
+        chooseFromMenu("翌日", "closed")
+        XCTAssertTrue(editorText.contains("A"))
+        chooseFromMenu("カレンダー", "closed")
+        XCTAssertTrue(app.staticTexts["カレンダー"].waitForExistence(timeout: 5))
+        app.buttons["完了"].firstMatch.tap()
+        sleep(1)
+        beginEditing()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("bar-closed-landscape-keyboard")
+        assertNoOverflow("閉・横・キーボードあり")
+        XCTAssertTrue(app.buttons["日記の操作"].isHittable)
+    }
+
     @MainActor
     func testCaretStaysVisibleFromOpenRotated() {
         launch()
@@ -245,8 +356,7 @@ final class FoldCalendarUITests: DiaryUITestCase {
         XCTAssertTrue(editorText.contains("PANELKEPT"))
 
         fold(CGFloat.pi)
-        app.buttons["Back"].firstMatch.tap()
-        sleep(1)
+        chooseFromMenu("前日", "reopened")
         XCTAssertEqual(editorText, "", "前日には日記がない")
         capture("calendar-previous-day")
         app.buttons["今日"].firstMatch.tap()

@@ -20,6 +20,11 @@ enum AdaptiveLayout {
         size.width >= 900 && size.height >= 600
     }
 
+    /// 下の余白がソフトウェアキーボードによるものか。ホームインジケータや、外付けキーボード時の入力補助バーだけなら含めない。
+    static func isKeyboardShown(bottomInset: CGFloat) -> Bool {
+        bottomInset > 120
+    }
+
     /// 半開きのときは、境目を折り目(中央)に合わせる。
     static func calendarPanelWidth(in size: CGSize, isPartiallyFolded: Bool) -> CGFloat {
         isPartiallyFolded ? size.width / 2 : calendarPanelWidth
@@ -42,7 +47,29 @@ enum AdaptiveLayout {
     }
 }
 
+@available(iOS 27.1, *)
+private struct VerticalToolbarObserver: ViewModifier {
+    @Environment(\.toolbarVerticalEdge) private var edge
+    let action: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: edge != nil, initial: true) { _, isVertical in
+            action(isVertical)
+        }
+    }
+}
+
 extension View {
+    /// ツールバーが画面の横に縦向きで表示されているかを通知する。対応していないOSでは何もしない。
+    @ViewBuilder
+    func onVerticalToolbarChange(_ action: @escaping (Bool) -> Void) -> some View {
+        if #available(iOS 27.1, *) {
+            modifier(VerticalToolbarObserver(action: action))
+        } else {
+            self
+        }
+    }
+
     /// 折りたたみ端末が半開きかどうかを通知する。対応していないOSでは何もしない。
     @ViewBuilder
     func onPartialFoldChange(_ action: @escaping (Bool) -> Void) -> some View {

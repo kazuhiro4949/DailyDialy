@@ -18,6 +18,9 @@ struct ContentView: View {
     @State private var showCalendarPanel = false
     @State private var screenSize: CGSize = .zero
     @State private var isPartiallyFolded = false
+    @State private var hasVerticalToolbar = false
+    @State private var isKeyboardShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showEditorSettings = false
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
@@ -186,10 +189,14 @@ struct ContentView: View {
         HStack(spacing: 0) {
             // フォルダ選択中に閉じられても、選び終わるまではパネルを残す。
             if showCalendarPanel && (canShowCalendarPanel || showSpacePicker) {
-                calendarNavigator(onDone: { showCalendarPanel = false })
-                    .frame(width: AdaptiveLayout.calendarPanelWidth(in: screenSize, isPartiallyFolded: isPartiallyFolded))
-                Divider()
-                    .ignoresSafeArea()
+                HStack(spacing: 0) {
+                    calendarNavigator(onDone: { setCalendarPanel(false) })
+                        .frame(width: AdaptiveLayout.calendarPanelWidth(in: screenSize, isPartiallyFolded: isPartiallyFolded))
+                    Divider()
+                        .ignoresSafeArea()
+                }
+                .transition(.move(edge: .leading))
+                .zIndex(1)
             }
             editorScreen
         }
@@ -198,6 +205,13 @@ struct ContentView: View {
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
                 .ignoresSafeArea()
         }
+        .background {
+            Color.clear
+                .onGeometryChange(for: Bool.self) {
+                    AdaptiveLayout.isKeyboardShown(bottomInset: $0.safeAreaInsets.bottom)
+                } action: { isKeyboardShown = $0 }
+        }
+        .onVerticalToolbarChange { hasVerticalToolbar = $0 }
         .onPartialFoldChange { isPartiallyFolded = $0 }
         .onChange(of: canShowCalendarPanel) { _, canShow in
             // シートを開いたまま画面が広がったら、横並びに切り替える。
@@ -208,12 +222,62 @@ struct ContentView: View {
         }
     }
 
+    /// 手動の開閉だけをスライドさせる。折りたたみに伴う切り替えはシステムの動きに任せる。
+    private func setCalendarPanel(_ isShown: Bool) {
+        withAnimation(reduceMotion ? nil : .default) {
+            showCalendarPanel = isShown
+        }
+    }
+
     private func toggleCalendar() {
         if canShowCalendarPanel {
-            showCalendarPanel.toggle()
+            setCalendarPanel(!showCalendarPanel)
         } else {
             showNavigator = true
         }
+    }
+
+    /// iPhone Duoの縦バーは、キーボードが出ると入り切らない項目を自動の「…」に移す。
+    /// iOS 27.3では、キーボード表示中にその「…」をタップしてもメニューが開かないため、
+    /// 自動の「…」が出ないよう、先に標準のMenu 1つへまとめる。
+    /// 自動の「…」がキーボード表示中も開くようになったら、この切り替えは外せる。
+    private var usesCompactToolbar: Bool {
+        hasVerticalToolbar && isKeyboardShown
+    }
+
+    private var settingsButton: some View {
+        Button("設定", systemImage: "slider.horizontal.3") {
+            showEditorSettings = true
+        }
+    }
+
+    private var calendarButton: some View {
+        Button(showCalendarPanel && canShowCalendarPanel ? "カレンダーを閉じる" : "カレンダー", systemImage: "calendar") {
+            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            toggleCalendar()
+        }
+    }
+
+    private var todayButton: some View {
+        Button("今日") {
+            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+        }
+    }
+
+    private var previousDayButton: some View {
+        Button("前日", systemImage: "chevron.left") {
+            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+        }
+    }
+
+    private var nextDayButton: some View {
+        Button("翌日", systemImage: "chevron.right") {
+            diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+            diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+        }
+        .disabled(diaryState.selectedDate >= Calendar.current.startOfDay(for: Date()))
     }
 
     private var editorScreen: some View {
@@ -250,45 +314,37 @@ struct ContentView: View {
             }
             .ignoresSafeArea(.container, edges: .vertical)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showEditorSettings = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                }
-                ToolbarSpacer(.flexible, placement: .primaryAction)
                 ToolbarItem(placement: .principal) {
                     Text(editorTitle)
                         .foregroundStyle(editorTextColor)
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        toggleCalendar()
-                    } label: {
-                        Image(systemName: "calendar")
+                if usesCompactToolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("日記の操作", systemImage: "ellipsis") {
+                            calendarButton
+                            previousDayButton
+                            nextDayButton
+                            Divider()
+                            settingsButton
+                        }
                     }
-                    Button("今日") {
-                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.selectToday(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
+                    ToolbarItem(placement: .primaryAction) {
+                        todayButton
                     }
-                }
-                ToolbarSpacer(.flexible, placement: .primaryAction)
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.goToPreviousDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                    } label: {
-                        Image(systemName: "chevron.left")
+                } else {
+                    ToolbarItem(placement: .primaryAction) {
+                        settingsButton
                     }
-                    Button {
-                        diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        diaryState.goToNextDay(spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                    } label: {
-                        Image(systemName: "chevron.right")
+                    ToolbarSpacer(.flexible, placement: .primaryAction)
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        calendarButton
+                        todayButton
                     }
-                    .disabled(diaryState.selectedDate >= Calendar.current.startOfDay(for: Date()))
+                    ToolbarSpacer(.flexible, placement: .primaryAction)
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        previousDayButton
+                        nextDayButton
+                    }
                 }
             }
         }
