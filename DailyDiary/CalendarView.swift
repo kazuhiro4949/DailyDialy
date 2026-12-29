@@ -12,8 +12,7 @@ struct CalendarView: UIViewRepresentable {
     @Binding var selectedDate: Date
     let maxDate: Date
     let isEnabled: Bool
-    let refreshToken: UUID
-    @Binding var intrinsicHeight: CGFloat
+    let contentKey: CalendarContentKey
     let diaryCountProvider: (Date) -> Int
     let onSelect: (Date) -> Void
 
@@ -28,16 +27,37 @@ struct CalendarView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UICalendarView, context: Context) {
-        _ = refreshToken
         uiView.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
         uiView.locale = preferredCalendarLocale()
         uiView.isUserInteractionEnabled = isEnabled
         context.coordinator.diaryCountProvider = diaryCountProvider
         let selection = uiView.selectionBehavior as? UICalendarSelectionSingleDate
         let components = Calendar.current.dateComponents([.year, .month, .day], from: selectedDate)
-        selection?.setSelected(components, animated: true)
-        updateIntrinsicHeight(uiView)
+        let current = selection?.selectedDate
+        if current?.year != components.year || current?.month != components.month || current?.day != components.day {
+            selection?.setSelected(components, animated: true)
+        }
+        let previousKey = context.coordinator.contentKey
+        guard previousKey != contentKey else { return }
+        context.coordinator.contentKey = contentKey
+        // 横並びのまま前日・翌日で月をまたいだとき、表示中の月も追従させる。
+        let visible = uiView.visibleDateComponents
+        if let previousKey, previousKey.date != contentKey.date,
+           visible.year != components.year || visible.month != components.month {
+            uiView.setVisibleDateComponents(components, animated: true)
+        }
         reloadDecorations(for: uiView)
+    }
+
+    /// 与えられた幅に必ず収める。UICalendarViewの既定の幅に任せると、狭い画面で左右が切れる。
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+        let height = uiView.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        return CGSize(width: width, height: height > 0 ? height : 360)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -49,6 +69,7 @@ struct CalendarView: UIViewRepresentable {
         let maxDate: Date
         var diaryCountProvider: (Date) -> Int
         let onSelect: (Date) -> Void
+        var contentKey: CalendarContentKey?
 
         init(selectedDate: Binding<Date>, maxDate: Date, diaryCountProvider: @escaping (Date) -> Int, onSelect: @escaping (Date) -> Void) {
             _selectedDate = selectedDate
@@ -110,15 +131,6 @@ struct CalendarView: UIViewRepresentable {
             current = next
         }
         calendarView.reloadDecorations(forDateComponents: componentsList, animated: false)
-    }
-
-    private func updateIntrinsicHeight(_ calendarView: UICalendarView) {
-        let height = calendarView.intrinsicContentSize.height
-        if height > 0, height != intrinsicHeight {
-            DispatchQueue.main.async {
-                intrinsicHeight = height
-            }
-        }
     }
 }
 

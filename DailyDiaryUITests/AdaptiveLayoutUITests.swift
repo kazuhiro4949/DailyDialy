@@ -1,0 +1,214 @@
+//
+//  AdaptiveLayoutUITests.swift
+//  DailyDiaryUITests
+//
+
+import XCTest
+
+/// 開閉や回転をまたいで編集を続けられるかを確認する。日記は一時フォルダのダミーだけを使う。
+class DiaryUITestCase: XCTestCase {
+    static let longDiary = (1...80).map { "\($0)行目 検証用の日記テキストです。" }.joined(separator: "\n")
+
+    var app: XCUIApplication!
+    var editor: XCUIElement { app.textViews.firstMatch }
+    var editorText: String { editor.value as? String ?? "" }
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    @MainActor
+    func launch(_ diary: String = DiaryUITestCase.longDiary, orientation: UIDeviceOrientation = .portrait) {
+        XCUIDevice.shared.orientation = orientation
+        app = XCUIApplication()
+        app.launchEnvironment["UITEST_DIARY_SEED"] = diary
+        // 前回のテストで選んだ日付を引き継がない
+        app.launchArguments += ["-SelectedDate", "none"]
+        app.launch()
+        XCTAssertTrue(editor.waitForExistence(timeout: 15))
+    }
+
+    @MainActor
+    func fold(_ angle: CGFloat) {
+        XCUIDevice.shared.hinge?.angle = angle
+        sleep(2)
+    }
+
+    @MainActor
+    func beginEditing(x: CGFloat = 0.3, y: CGFloat = 0.3) {
+        for _ in 0..<3 {
+            editor.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 3) { return }
+        }
+        XCTFail("キーボードが表示されない")
+    }
+
+    @MainActor
+    func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func openCalendar() {
+        app.buttons["Calendar"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["カレンダー"].waitForExistence(timeout: 5))
+        sleep(1)
+    }
+}
+
+final class FoldEditingUITests: DiaryUITestCase {
+    override func setUpWithError() throws {
+        try XCTSkipIf(XCUIDevice.shared.hinge == nil, "折りたたみ端末のみ")
+        XCUIDevice.shared.hinge?.angle = 0
+    }
+
+    @MainActor
+    func testTypingContinuesAtCaret() {
+        launch()
+        beginEditing()
+        app.typeText("AAA")
+        for (index, angle) in [CGFloat.pi, CGFloat.pi / 2, 0].enumerated() {
+            fold(angle)
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            app.typeText("\(index)")
+            capture("typing-\(index)")
+        }
+        XCTAssertTrue(editorText.contains("AAA012"))
+    }
+
+    /// 選択範囲は外から読めないので、折りたたんだ後の入力が選択部分だけを置き換えるかで確かめる。
+    @MainActor
+    func testSelectionIsKept() {
+        launch("SELECTED\n二行目")
+        beginEditing(x: 0.8, y: 0.8)
+        sleep(1)
+        // 1行目の単語の上
+        editor.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 50, dy: 130)).doubleTap()
+        // 選択できると編集メニューが出る
+        XCTAssertTrue(app.menuItems.firstMatch.waitForExistence(timeout: 5) || app.buttons["コピー"].exists)
+        capture("selection-before")
+        fold(CGFloat.pi)
+        capture("selection-open")
+        fold(0)
+        capture("selection-closed")
+        app.typeText("X")
+        XCTAssertEqual(editorText, "X\n二行目")
+    }
+
+    @MainActor
+    func testCompositionIsKept() throws {
+        launch("本文")
+        beginEditing()
+        let key = app.keys["か"]
+        try XCTSkipUnless(key.exists, "日本語かなキーボードのみ")
+        key.tap()
+        fold(CGFloat.pi)
+        capture("composition-open")
+        app.keys["さ"].tap()
+        fold(0)
+        capture("composition-closed")
+        XCTAssertTrue(editorText.contains("かさ"), editorText)
+    }
+
+    @MainActor
+    func testCaretStaysVisibleFromOpenRotated() {
+        launch()
+        fold(CGFloat.pi)
+        for _ in 0..<6 { editor.swipeUp(velocity: .fast) }
+        beginEditing(x: 0.3, y: 0.7)
+        app.typeText("CARET")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("caret-open-rotated")
+        fold(0)
+        sleep(3)
+        capture("caret-closed-rotated")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.typeText("END")
+        XCTAssertTrue(editorText.contains("CARETEND"))
+    }
+}
+
+final class FoldCalendarUITests: DiaryUITestCase {
+    override func setUpWithError() throws {
+        try XCTSkipIf(XCUIDevice.shared.hinge == nil, "折りたたみ端末のみ")
+        XCUIDevice.shared.hinge?.angle = 0
+    }
+
+    @MainActor
+    func testSheetBecomesPanelAndBack() {
+        launch()
+        openCalendar()
+        capture("calendar-closed")
+        fold(CGFloat.pi)
+        capture("calendar-open")
+        XCTAssertTrue(app.staticTexts["カレンダー"].exists)
+        XCTAssertTrue(editor.isHittable)
+        XCTAssertGreaterThanOrEqual(editor.frame.minX, 360)
+
+        beginEditing()
+        app.typeText("PANEL")
+        capture("calendar-open-typing")
+        fold(CGFloat.pi / 2)
+        capture("calendar-half")
+        fold(0)
+        capture("calendar-reclosed")
+        app.typeText("KEPT")
+        XCTAssertTrue(editorText.contains("PANELKEPT"))
+
+        fold(CGFloat.pi)
+        app.buttons["Back"].firstMatch.tap()
+        sleep(1)
+        XCTAssertEqual(editorText, "", "前日には日記がない")
+        capture("calendar-previous-day")
+        app.buttons["今日"].firstMatch.tap()
+        sleep(1)
+        XCTAssertTrue(editorText.contains("PANELKEPT"))
+        XCTAssertTrue(app.staticTexts["カレンダー"].exists)
+    }
+
+    @MainActor
+    func testClosedLandscapeCalendar() {
+        launch(orientation: .landscapeLeft)
+        openCalendar()
+        capture("calendar-closed-landscape")
+    }
+}
+
+final class CommonDeviceUITests: DiaryUITestCase {
+    @MainActor
+    func testListButtonsAfterEmoji() {
+        launch("😀")
+        beginEditing()
+        app.buttons["箇条書き"].tap()
+        app.buttons["数値リスト"].tap()
+        app.buttons["時刻"].tap()
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(editorText.contains("- "))
+    }
+
+    @MainActor
+    func testCalendarAndRotation() {
+        launch()
+        capture("portrait-editor")
+        openCalendar()
+        capture("portrait-calendar")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        capture("landscape-calendar")
+        app.buttons["完了"].firstMatch.tap()
+        sleep(1)
+        capture("landscape-editor")
+        beginEditing()
+        app.typeText("ROTATE")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        app.typeText("OK")
+        XCTAssertTrue(editorText.contains("ROTATEOK"))
+        capture("portrait-typing")
+    }
+}

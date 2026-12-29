@@ -37,8 +37,9 @@ struct EditorTextView: UIViewRepresentable {
         context.coordinator.inputSoundSettings = inputSoundSettings
         container.addSubview(textView)
         container.textView = textView
-        let leading = textView.leadingAnchor.constraint(equalTo: container.readableContentGuide.leadingAnchor, constant: CGFloat(extraHorizontalInset))
-        let trailing = textView.trailingAnchor.constraint(equalTo: container.readableContentGuide.trailingAnchor, constant: -CGFloat(extraHorizontalInset))
+        container.extraHorizontalInset = CGFloat(extraHorizontalInset)
+        let leading = textView.leadingAnchor.constraint(equalTo: container.leadingAnchor)
+        let trailing = textView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
         container.horizontalConstraints = (leading, trailing)
         NSLayoutConstraint.activate([
             textView.topAnchor.constraint(equalTo: container.topAnchor),
@@ -101,31 +102,44 @@ struct EditorTextView: UIViewRepresentable {
         context.coordinator.healthKitSettings = healthKitSettings
         guard let container = uiView as? ReadableTextContainerView,
               let textView = container.textView else { return }
-        if textView.text != text {
+        let textWasReplaced = textView.text != text
+        if textWasReplaced {
             let offset = textView.contentOffset
             textView.text = text
             textView.contentOffset = offset
         }
         textView.isEditable = isEditable
         textView.isSelectable = isEditable
-        textView.font = editorFont(size: fontSize)
-        textView.textColor = UIColor(textColor)
-        container.horizontalConstraints?.leading.constant = CGFloat(extraHorizontalInset)
-        container.horizontalConstraints?.trailing.constant = -CGFloat(extraHorizontalInset)
+        container.extraHorizontalInset = CGFloat(extraHorizontalInset)
+
+        // 画面サイズの変更だけで本文を触ると変換中の文字や選択に影響するため、必要なときだけ装飾し直す。
+        let style = TextStyle(fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, color: UIColor(textColor))
+        guard textWasReplaced || context.coordinator.appliedStyle != style else { return }
+        context.coordinator.appliedStyle = style
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = lineSpacing
         let font = editorFont(size: fontSize)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor(textColor),
+            .foregroundColor: style.color,
             .paragraphStyle: paragraphStyle
         ]
+        textView.font = font
+        textView.textColor = style.color
         let selectedRange = textView.selectedRange
         textView.textStorage.beginEditing()
         textView.textStorage.setAttributes(attributes, range: NSRange(location: 0, length: textView.textStorage.length))
         textView.textStorage.endEditing()
         textView.selectedRange = selectedRange
+        textView.typingAttributes = attributes
+    }
+
+    struct TextStyle: Equatable {
+        let fontName: String
+        let fontSize: Double
+        let lineSpacing: Double
+        let color: UIColor
     }
 
     func makeCoordinator() -> Coordinator {
@@ -148,6 +162,7 @@ struct EditorTextView: UIViewRepresentable {
         @Binding var text: String
         weak var textView: UITextView?
         var healthButtonItem: UIBarButtonItem?
+        var appliedStyle: TextStyle?
         var selectedDate: Date
         var inputSoundSettings: EditorInputSoundSettings
         var healthKitSettings: HealthKitDataSettings
@@ -174,7 +189,7 @@ struct EditorTextView: UIViewRepresentable {
             }
             guard replacement == "\n" else { return true }
 
-            let linePrefix = currentLinePrefix(in: textView.text ?? "", upTo: range.location)
+            let linePrefix = ListInsertion.currentLinePrefix(in: textView.text ?? "", upTo: range.location)
 
             if linePrefix.hasPrefix("- ") {
                 let insertText = "\n- "
@@ -182,7 +197,7 @@ struct EditorTextView: UIViewRepresentable {
                 return false
             }
 
-            if let nextNum = nextListNumberIfNumbered(from: linePrefix) {
+            if let nextNum = ListInsertion.nextListNumber(after: linePrefix) {
                 textView.insertText("\n\(nextNum). ")
                 return false
             }
@@ -213,63 +228,14 @@ struct EditorTextView: UIViewRepresentable {
         }
 
         @objc func insertNumberedBullet() {
-            guard let textView, let text = textView.text else { return }
-            let location = textView.selectedRange.location
-
-            let atLineStart: Bool
-            if location == 0 {
-                atLineStart = true
-            } else {
-                let prevIndex = text.index(text.startIndex, offsetBy: location - 1)
-                atLineStart = text[prevIndex] == "\n"
-            }
-
-            // 行頭ならひとつ上の行、そうでなければ現在行の先頭テキストを取得
-            let refLine: String
-            if atLineStart {
-                refLine = location == 0 ? "" : currentLinePrefix(in: text, upTo: location - 1)
-            } else {
-                refLine = currentLinePrefix(in: text, upTo: location)
-            }
-
-            let nextNumber = nextListNumber(from: refLine)
-            let prefix = atLineStart ? "" : "\n"
-            textView.insertText("\(prefix)\(nextNumber). ")
-        }
-
-        /// position より前の部分で、直近の改行以降のテキストを返す
-        private func currentLinePrefix(in text: String, upTo position: Int) -> String {
-            guard position > 0 else { return "" }
-            let endIndex = text.index(text.startIndex, offsetBy: min(position, text.count))
-            let slice = String(text[..<endIndex])
-            if let lastNewline = slice.range(of: "\n", options: .backwards) {
-                return String(slice[lastNewline.upperBound...])
-            }
-            return slice
-        }
-
-        /// 行テキストが "N. " 形式で始まっていれば N+1、そうでなければ 1 を返す
-        private func nextListNumber(from lineText: String) -> Int {
-            nextListNumberIfNumbered(from: lineText) ?? 1
-        }
-
-        /// 行テキストが "N. " 形式で始まっていれば N+1 を返す。そうでなければ nil
-        private func nextListNumberIfNumbered(from lineText: String) -> Int? {
-            let pattern = "^(\\d+)\\. "
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: lineText, range: NSRange(lineText.startIndex..., in: lineText)),
-                  let range = Range(match.range(at: 1), in: lineText),
-                  let number = Int(lineText[range]) else {
-                return nil
-            }
-            return number + 1
+            guard let textView else { return }
+            textView.insertText(
+                ListInsertion.numberedItem(in: textView.text ?? "", location: textView.selectedRange.location)
+            )
         }
 
         private func needsLeadingNewline(_ textView: UITextView) -> Bool {
-            let location = textView.selectedRange.location
-            guard location > 0, let text = textView.text else { return false }
-            let index = text.index(text.startIndex, offsetBy: location - 1)
-            return text[index] != "\n"
+            !ListInsertion.isAtLineStart(in: textView.text ?? "", location: textView.selectedRange.location)
         }
 
         @objc func showHealthDataPicker() {
@@ -338,8 +304,99 @@ struct EditorTextView: UIViewRepresentable {
     }
 }
 
-/// ラッパービュー。readableContentGuideに制約してシステム任せでデバイスごとに適切な幅に。
-private final class ReadableTextContainerView: UIView {
+/// ラッパービュー。幅に応じて左右の余白を決め、大きさが変わっても見ていた位置を保つ。
+final class ReadableTextContainerView: UIView {
     weak var textView: UITextView?
     var horizontalConstraints: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
+    var extraHorizontalInset: CGFloat = 0 {
+        didSet {
+            if extraHorizontalInset != oldValue { setNeedsLayout() }
+        }
+    }
+
+    private enum ScrollAnchor {
+        case caret
+        case text(UITextPosition)
+    }
+
+    private var laidOutSize: CGSize = .zero
+
+    override func layoutSubviews() {
+        // この時点のtextViewはまだ変更前の大きさなので、見ていた位置を記録できる。
+        let anchor = laidOutSize != .zero && laidOutSize != bounds.size ? currentAnchor() : nil
+        laidOutSize = bounds.size
+
+        super.layoutSubviews()
+        updateHorizontalInset()
+
+        guard let anchor else { return }
+        restore(anchor)
+        // キーボードなどの余白はこのレイアウトの後に確定するため、もう一度合わせる。
+        DispatchQueue.main.async { [weak self] in
+            self?.restore(anchor)
+        }
+    }
+
+    private func updateHorizontalInset() {
+        guard bounds.width > 0, let constraints = horizontalConstraints else { return }
+        let guide = readableContentGuide.layoutFrame
+        let inset = AdaptiveLayout.editorInset(
+            containerWidth: bounds.width,
+            systemInset: max(0, (bounds.width - guide.width) / 2),
+            userInset: extraHorizontalInset,
+            isPad: traitCollection.userInterfaceIdiom == .pad
+        )
+        guard constraints.leading.constant != inset else { return }
+        constraints.leading.constant = inset
+        constraints.trailing.constant = -inset
+        super.layoutSubviews()
+    }
+
+    private func visibleRect(of textView: UITextView) -> CGRect {
+        textView.bounds.inset(by: textView.adjustedContentInset)
+    }
+
+    private func caretRect(in textView: UITextView) -> CGRect? {
+        guard let end = textView.selectedTextRange?.end else { return nil }
+        let rect = textView.caretRect(for: end)
+        return rect.isNull || rect.isInfinite ? nil : rect
+    }
+
+    private func currentAnchor() -> ScrollAnchor? {
+        guard let textView else { return nil }
+        let visible = visibleRect(of: textView)
+        if textView.isFirstResponder, let caret = caretRect(in: textView), caret.intersects(visible) {
+            return .caret
+        }
+        guard visible.minY > 0 else { return nil }
+        return textView.closestPosition(to: CGPoint(x: 0, y: visible.minY + 1)).map(ScrollAnchor.text)
+    }
+
+    private func restore(_ anchor: ScrollAnchor) {
+        guard let textView else { return }
+        // 画面外の行の高さは推定値なので、折り返しを確定させてから位置を求める。
+        if let layoutManager = textView.textLayoutManager {
+            layoutManager.ensureLayout(for: layoutManager.documentRange)
+        }
+        textView.layoutIfNeeded()
+        let visible = visibleRect(of: textView)
+        var offsetY = textView.contentOffset.y
+        switch anchor {
+        case .caret:
+            guard let caret = caretRect(in: textView) else { return }
+            if caret.maxY > visible.maxY {
+                offsetY += caret.maxY - visible.maxY
+            } else if caret.minY < visible.minY {
+                offsetY -= visible.minY - caret.minY
+            }
+        case .text(let position):
+            offsetY += textView.caretRect(for: position).minY - visible.minY
+            let insets = textView.adjustedContentInset
+            let bottom = textView.contentSize.height + insets.bottom - textView.bounds.height
+            offsetY = max(-insets.top, min(offsetY, bottom))
+        }
+        if abs(offsetY - textView.contentOffset.y) > 0.5 {
+            textView.setContentOffset(CGPoint(x: textView.contentOffset.x, y: offsetY), animated: false)
+        }
+    }
 }

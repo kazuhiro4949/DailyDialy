@@ -5,13 +5,191 @@
 //  Created by kazuhiro on 2026/01/24.
 //
 
+import Foundation
 import Testing
+import UIKit
 @testable import DailyDiary
 
-struct DailyDiaryTests {
+/// 既存の日記を読めなくしないための、保存形式のテスト。一時フォルダだけを使う。
+@MainActor
+struct DiaryStorageTests {
+    private let space: URL
+    private let date: Date
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
+    init() throws {
+        space = FileManager.default.temporaryDirectory.appendingPathComponent("StorageTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: space, withIntermediateDirectories: true)
+        date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 5)))
     }
 
+    private func write(_ text: String, to path: String) throws {
+        let url = space.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    @Test func spaceFolderNameIsUnchanged() {
+        #expect(SpaceManager.diarySpaceFolderName == "DiarySpace.diaryspace")
+    }
+
+    @Test func createsFileInExistingFormat() throws {
+        let url = try #require(DiaryFileManager.createNextDiaryFile(for: date, in: space))
+        #expect(url.path == space.appendingPathComponent("2026/03/2026-03-05.txt").path)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func existingFileIsReusedWithoutChange() throws {
+        try write("既存の日記 😀\n二行目", to: "2026/03/2026-03-05.txt")
+        let url = try #require(DiaryFileManager.createNextDiaryFile(for: date, in: space))
+        #expect(try String(contentsOf: url, encoding: .utf8) == "既存の日記 😀\n二行目")
+    }
+
+    @Test func otherFileNamesAreIgnored() throws {
+        try write("メモ", to: "2026/03/2026-03-05-01.txt")
+        try write("メモ", to: "2026/03/2026-03-05.md")
+        #expect(DiaryFileManager.listDiaryFiles(for: date, in: space).isEmpty)
+    }
+
+    @Test func editingExistingDiaryKeepsPlainUTF8() throws {
+        try write("前の本文", to: "2026/03/2026-03-05.txt")
+        let state = DiaryState()
+        state.selectedDate = date
+        state.refreshFiles(in: space, createIfMissing: false)
+        state.loadSelectedFile()
+        #expect(state.editorText == "前の本文")
+
+        state.editorText = "前の本文\n- 追記 👨‍👩‍👧"
+        state.handleEditorTextChange(in: space)
+        let data = try Data(contentsOf: space.appendingPathComponent("2026/03/2026-03-05.txt"))
+        #expect(data == Data("前の本文\n- 追記 👨‍👩‍👧".utf8))
+    }
+
+    @Test func deletedOpenDiaryIsNotWrittenBack() throws {
+        try write("消す本文", to: "2026/03/2026-03-05.txt")
+        let state = DiaryState()
+        state.selectedDate = date
+        state.refreshFiles(in: space, createIfMissing: false)
+        state.loadSelectedFile()
+        try FileManager.default.removeItem(at: space.appendingPathComponent("2026/03/2026-03-05.txt"))
+        state.refreshFiles(in: space, createIfMissing: false)
+        state.persistCurrentEntryIfNeeded(in: space)
+        #expect(DiaryFileManager.listDiaryFiles(for: date, in: space).isEmpty)
+    }
+}
+
+struct ListInsertionTests {
+    @Test(arguments: ["😀", "👨‍👩‍👧", "本文😀😀"])
+    func emojiBeforeCaret(text: String) {
+        let end = (text as NSString).length
+        #expect(!ListInsertion.isAtLineStart(in: text, location: end))
+        #expect(ListInsertion.currentLinePrefix(in: text, upTo: end) == text)
+        #expect(ListInsertion.numberedItem(in: text, location: end) == "\n1. ")
+    }
+
+    @Test func continuesNumberAfterEmoji() {
+        let text = "😀😀😀\n3. りんご🍎"
+        #expect(ListInsertion.numberedItem(in: text, location: (text as NSString).length) == "\n4. ")
+        #expect(ListInsertion.numberedItem(in: text + "\n", location: (text as NSString).length + 1) == "4. ")
+        #expect(ListInsertion.isAtLineStart(in: text, location: 7))
+    }
+
+    @Test func emptyText() {
+        #expect(ListInsertion.isAtLineStart(in: "", location: 0))
+        #expect(ListInsertion.numberedItem(in: "", location: 0) == "1. ")
+    }
+}
+
+struct AdaptiveLayoutTests {
+    @Test(arguments: [
+        (CGSize(width: 951, height: 669), true),   // Duo 開いた状態
+        (CGSize(width: 669, height: 951), false),  // Duo 開いて回転
+        (CGSize(width: 466, height: 678), false),  // Duo 閉じた状態
+        (CGSize(width: 678, height: 466), false),
+        (CGSize(width: 956, height: 440), false),  // 大きいiPhoneの横向き
+        (CGSize(width: 834, height: 1194), false), // iPad 縦
+        (CGSize(width: 1194, height: 834), true),  // iPad 横
+    ])
+    func calendarPlacement(size: CGSize, besideEditor: Bool) {
+        #expect(AdaptiveLayout.showsCalendarBesideEditor(in: size) == besideEditor)
+    }
+
+    @Test func editorInset() {
+        func inset(_ width: CGFloat, system: CGFloat = 0, user: CGFloat = 0, pad: Bool = false) -> CGFloat {
+            AdaptiveLayout.editorInset(containerWidth: width, systemInset: system, userInset: user, isPad: pad)
+        }
+        #expect(inset(382) == 16)
+        #expect(inset(867) == 93.5)
+        #expect(inset(382, user: 200) == 91)
+        // iPadは従来どおり、システムの余白 + ユーザー設定
+        #expect(inset(1194, system: 20, user: 80, pad: true) == 100)
+        #expect(inset(834, system: 0, user: 0, pad: true) == 0)
+    }
+}
+
+/// 大きさが変わったときの、選択・カーソル・表示位置のテスト。
+@MainActor
+struct EditorResizeTests {
+    private let window: UIWindow
+    private let container = ReadableTextContainerView()
+    private let textView = UITextView()
+    private let line = "開閉しても読んでいた場所と入力位置を保つための、少し長めの検証用の文章です。"
+
+    init() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        textView.font = .systemFont(ofSize: 20)
+        textView.textContainerInset = .zero
+        textView.contentInsetAdjustmentBehavior = .never
+        textView.inputView = UIView() // キーボードを出さずにフォーカスだけ当てる
+        textView.text = (1...120).map { "\($0) \(line)" }.joined(separator: "\n")
+        textView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(textView)
+        container.textView = textView
+        let leading = textView.leadingAnchor.constraint(equalTo: container.leadingAnchor)
+        let trailing = textView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+        container.horizontalConstraints = (leading, trailing)
+        NSLayoutConstraint.activate([
+            leading, trailing,
+            textView.topAnchor.constraint(equalTo: container.topAnchor),
+            textView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        window.rootViewController?.view.addSubview(container)
+    }
+
+    private func resize(_ width: CGFloat, _ height: CGFloat) async throws {
+        container.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        container.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        let layoutManager = try #require(textView.textLayoutManager)
+        layoutManager.ensureLayout(for: layoutManager.documentRange)
+        textView.layoutIfNeeded()
+    }
+
+    @Test func caretAndSelectionSurviveFolding() async throws {
+        try await resize(867, 372)
+        textView.becomeFirstResponder()
+        let selection = (textView.text as NSString).range(of: "90 開閉")
+        textView.selectedRange = selection
+        let caret = textView.caretRect(for: try #require(textView.selectedTextRange?.end))
+        textView.setContentOffset(CGPoint(x: 0, y: caret.maxY - 360), animated: false)
+
+        for (width, height) in [(382.0, 305.0), (594, 207), (669, 529), (867, 372)] {
+            try await resize(width, height)
+            #expect(textView.isFirstResponder)
+            #expect(textView.selectedRange == selection)
+            let caret = textView.caretRect(for: try #require(textView.selectedTextRange?.end))
+            #expect(caret.minY >= textView.bounds.minY - 1 && caret.maxY <= textView.bounds.maxY + 1, "\(width)x\(height)")
+        }
+    }
+
+    @Test func readingPositionSurvivesFolding() async throws {
+        try await resize(867, 653)
+        let target = (textView.text as NSString).range(of: "60 開閉").location
+        let position = try #require(textView.position(from: textView.beginningOfDocument, offset: target))
+        textView.setContentOffset(CGPoint(x: 0, y: textView.caretRect(for: position).minY), animated: false)
+        try await resize(382, 662)
+        #expect(abs(textView.caretRect(for: position).minY - textView.contentOffset.y) < 40)
+    }
 }

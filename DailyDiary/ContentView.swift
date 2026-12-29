@@ -15,10 +15,12 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSpacePicker = false
     @State private var showNavigator = false
+    @State private var showCalendarPanel = false
+    @State private var screenSize: CGSize = .zero
+    @State private var isPartiallyFolded = false
     @State private var showEditorSettings = false
     @StateObject private var spaceManager = SpaceManager()
     @StateObject private var diaryState: DiaryState
-    @State private var calendarHeight: CGFloat = 0
     @AppStorage(EditorSettingsKeys.fontSize) private var editorFontSize: Double = 20
     @AppStorage(EditorSettingsKeys.lineSpacing) private var editorLineSpacing: Double = 4
     @AppStorage(EditorSettingsKeys.fontName) private var editorFontName: String = "Hiragino Sans"
@@ -81,7 +83,7 @@ struct ContentView: View {
     var body: some View {
         applyEditorAlerts(
             applyEditorSheets(
-                applyEditorObservers(editorScreen)
+                applyEditorObservers(mainScreen)
             )
         )
     }
@@ -102,7 +104,7 @@ struct ContentView: View {
                 )
             }
             .sheet(isPresented: $showNavigator) {
-                calendarSheet
+                calendarNavigator(onDone: { showNavigator = false })
             }
     }
 
@@ -175,6 +177,45 @@ struct ContentView: View {
             }
     }
 
+    private var canShowCalendarPanel: Bool {
+        AdaptiveLayout.showsCalendarBesideEditor(in: screenSize)
+    }
+
+    /// 編集中の入力欄が作り直されないよう、editorScreenは常に同じ位置に置く。
+    private var mainScreen: some View {
+        HStack(spacing: 0) {
+            // フォルダ選択中に閉じられても、選び終わるまではパネルを残す。
+            if showCalendarPanel && (canShowCalendarPanel || showSpacePicker) {
+                calendarNavigator(onDone: { showCalendarPanel = false })
+                    .frame(width: AdaptiveLayout.calendarPanelWidth(in: screenSize, isPartiallyFolded: isPartiallyFolded))
+                Divider()
+                    .ignoresSafeArea()
+            }
+            editorScreen
+        }
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { screenSize = $0 }
+                .ignoresSafeArea()
+        }
+        .onPartialFoldChange { isPartiallyFolded = $0 }
+        .onChange(of: canShowCalendarPanel) { _, canShow in
+            // シートを開いたまま画面が広がったら、横並びに切り替える。
+            if canShow && showNavigator && !showSpacePicker {
+                showNavigator = false
+                showCalendarPanel = true
+            }
+        }
+    }
+
+    private func toggleCalendar() {
+        if canShowCalendarPanel {
+            showCalendarPanel.toggle()
+        } else {
+            showNavigator = true
+        }
+    }
+
     private var editorScreen: some View {
         NavigationStack {
             ZStack {
@@ -224,7 +265,7 @@ struct ContentView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         diaryState.persistCurrentEntryIfNeeded(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
-                        showNavigator = true
+                        toggleCalendar()
                     } label: {
                         Image(systemName: "calendar")
                     }
@@ -256,7 +297,7 @@ struct ContentView: View {
         .tint(editorTextColor)
     }
 
-    private var calendarSheet: some View {
+    private func calendarNavigator(onDone: @escaping () -> Void) -> some View {
         NavigationStack {
             CalendarScreen(
                 spaceURL: spaceManager.spaceURL,
@@ -264,7 +305,6 @@ struct ContentView: View {
                 selectedDate: $diaryState.selectedDate,
                 selectedFileStatus: $diaryState.selectedFileStatus,
                 selectedFileURL: $diaryState.selectedFileURL,
-                calendarHeight: $calendarHeight,
                 onSelectDate: { date in
                     diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
                 },
@@ -273,9 +313,10 @@ struct ContentView: View {
                 onSelectFolder: { showSpacePicker = true },
                 showSpacePicker: $showSpacePicker,
                 onPickFolder: { spaceManager.handlePickedFolder($0) },
-                onDone: {
-                    showNavigator = false
-                }
+                onFilesDeleted: {
+                    diaryState.refreshFiles(in: spaceManager.spaceURL, accessURL: spaceManager.scopeURL, createIfMissing: false)
+                },
+                onDone: onDone
             )
         }
     }
@@ -352,18 +393,25 @@ private struct CalendarScreen: View {
     @Binding var selectedDate: Date
     @Binding var selectedFileStatus: String
     @Binding var selectedFileURL: URL?
-    @Binding var calendarHeight: CGFloat
     let onSelectDate: (Date) -> Void
     let diaryCountProvider: (Date) -> Int
     let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
     @Binding var showSpacePicker: Bool
     let onPickFolder: (URL) -> Void
+    let onFilesDeleted: () -> Void
     let onDone: () -> Void
     @State private var editMode: EditMode = .inactive
     @State private var selectedFileSelection: Set<URL> = []
     @State private var refreshToken = UUID()
     @State private var showDeleteConfirmation = false
+    @State private var monthFiles: [URL] = []
+
+    /// 一覧と印を読み直す条件。横並びでは入力のたびに再描画されるため、毎回フォルダを調べないようにする。
+    private var contentKey: CalendarContentKey {
+        CalendarContentKey(spaceURL: spaceURL, date: selectedDate, fileURL: selectedFileURL, refreshToken: refreshToken)
+    }
+
     private var isEditing: Bool {
         editMode.isEditing
     }
@@ -372,10 +420,10 @@ private struct CalendarScreen: View {
         List(selection: $selectedFileSelection) {
             CalendarSectionView(
                 selectedDate: $selectedDate,
-                calendarHeight: $calendarHeight,
                 diaryCountProvider: diaryCountProvider,
                 isEnabled: !isEditing,
                 refreshToken: refreshToken,
+                contentKey: contentKey,
                 onSelectDate: onSelectDate
             )
             SpaceSectionView(
@@ -441,6 +489,9 @@ private struct CalendarScreen: View {
         } message: {
             Text("この操作は戻せません。本当に削除しますか？")
         }
+        .onChange(of: contentKey, initial: true) { _, _ in
+            monthFiles = filesForVisibleMonth()
+        }
         .onChange(of: spaceURL?.path) { _, _ in
             refreshToken = UUID()
         }
@@ -456,12 +507,7 @@ private struct CalendarScreen: View {
         }
     }
 
-    private var monthFiles: [URL] {
-        filesForVisibleMonth()
-    }
-
     private func filesForVisibleMonth() -> [URL] {
-        _ = refreshToken
         guard let spaceURL else {
             return []
         }
@@ -493,15 +539,24 @@ private struct CalendarScreen: View {
         }
         selectedFileSelection.removeAll()
         refreshToken = UUID()
+        // 開いている日記を削除したとき、古い本文が書き戻されないようにする。
+        onFilesDeleted()
     }
+}
+
+struct CalendarContentKey: Equatable {
+    let spaceURL: URL?
+    let date: Date
+    let fileURL: URL?
+    let refreshToken: UUID
 }
 
 private struct CalendarSectionView: View {
     @Binding var selectedDate: Date
-    @Binding var calendarHeight: CGFloat
     let diaryCountProvider: (Date) -> Int
     let isEnabled: Bool
     let refreshToken: UUID
+    let contentKey: CalendarContentKey
     let onSelectDate: (Date) -> Void
 
     var body: some View {
@@ -510,15 +565,17 @@ private struct CalendarSectionView: View {
                 selectedDate: $selectedDate,
                 maxDate: Date(),
                 isEnabled: isEnabled,
-                refreshToken: refreshToken,
-                intrinsicHeight: $calendarHeight,
+                contentKey: contentKey,
                 diaryCountProvider: diaryCountProvider
             ) { date in
                 onSelectDate(date)
             }
-            .frame(height: calendarHeight > 0 ? calendarHeight : 360)
             .disabled(!isEnabled)
             .id(refreshToken)
+            .frame(maxWidth: AdaptiveLayout.calendarWidth)
+            .clipped()
+            .frame(maxWidth: .infinity)
+            .listRowInsets(EdgeInsets())
         }
     }
 }

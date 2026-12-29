@@ -16,15 +16,23 @@ final class SpaceManager: ObservableObject {
     @Published var confirmMessage: String?
 
     private let bookmarkKey = "DiarySpaceBookmark"
-    private let diarySpaceFolderName = "DiarySpace.diaryspace"
+    /// 既存の日記の保存先。変更すると過去の日記が見えなくなる。
+    static let diarySpaceFolderName = "DiarySpace.diaryspace"
     private var pendingFolderURL: URL?
 
     init() {
+#if DEBUG
+        if let testSpace = UITestSpace.makeIfRequested() {
+            scopeURL = testSpace
+            spaceURL = testSpace
+            return
+        }
+#endif
         restoreBookmark()
     }
 
     func handlePickedFolder(_ folderURL: URL) {
-        if folderURL.lastPathComponent == diarySpaceFolderName {
+        if folderURL.lastPathComponent == Self.diarySpaceFolderName {
             guard folderURL.startAccessingSecurityScopedResource() else {
                 return
             }
@@ -53,7 +61,7 @@ final class SpaceManager: ObservableObject {
             return
         }
 
-        let spaceURL = folderURL.appendingPathComponent(diarySpaceFolderName, isDirectory: true)
+        let spaceURL = folderURL.appendingPathComponent(Self.diarySpaceFolderName, isDirectory: true)
         do {
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: spaceURL.path, isDirectory: &isDirectory) {
@@ -109,10 +117,10 @@ final class SpaceManager: ObservableObject {
                 try saveBookmark(for: restoredURL)
             }
             scopeURL = restoredURL
-            if restoredURL.lastPathComponent == diarySpaceFolderName {
+            if restoredURL.lastPathComponent == Self.diarySpaceFolderName {
                 spaceURL = restoredURL
             } else {
-                spaceURL = restoredURL.appendingPathComponent(diarySpaceFolderName, isDirectory: true)
+                spaceURL = restoredURL.appendingPathComponent(Self.diarySpaceFolderName, isDirectory: true)
             }
         } catch {
             // If restore fails, leave spaceURL nil to re-prompt.
@@ -141,6 +149,6 @@ final class SpaceManager: ObservableObject {
     }
 
     private func isInsideDiarySpace(_ url: URL) -> Bool {
-        url.pathComponents.contains(diarySpaceFolderName)
+        url.pathComponents.contains(Self.diarySpaceFolderName)
     }
 }
