@@ -136,7 +136,8 @@ final class SpaceManager: ObservableObject {
 #if targetEnvironment(macCatalyst)
         return [.withSecurityScope]
 #else
-        return [.minimalBookmark]
+        // MacでiPad版を動かすと、最小形式ではフォルダへのアクセス権を保存できない。
+        return ProcessInfo.processInfo.isiOSAppOnMac ? [] : [.minimalBookmark]
 #endif
     }
 

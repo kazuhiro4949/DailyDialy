@@ -134,7 +134,12 @@ struct ContentView: View {
             initialDirectory: spaceManager.spaceURL?.deletingLastPathComponent()
         ) { pickedURL in
             pickedFolderURL = pickedURL
-            showSpacePicker = false
+            if showSpacePicker {
+                showSpacePicker = false
+            } else {
+                // Macでは画面が閉じた後に選択結果が届き、onDismissでは受け取れない。
+                finishPickingFolder()
+            }
         }
     }
 
