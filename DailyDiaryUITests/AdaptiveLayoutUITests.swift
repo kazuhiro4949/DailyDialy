@@ -137,6 +137,16 @@ class DiaryUITestCase: XCTestCase {
         sleep(1)
     }
 
+    /// カレンダーに表示中の月の見出し。日付のセルは「日」を含むので除く。
+    @MainActor
+    func calendarMonth(_ date: Date) -> XCUIElement {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = "yyyy年M月"
+        let predicate = NSPredicate(format: "label CONTAINS %@ AND NOT label CONTAINS '日'", formatter.string(from: date))
+        return app.collectionViews.firstMatch.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
     /// カレンダーが日記の左に並び、日記を隠していないこと。幅はシステムが決めるので固定しない。
     @MainActor
     func assertCalendarBesideEditor(_ name: String) {
@@ -438,6 +448,7 @@ final class FoldCalendarUITests: DiaryUITestCase {
         fold(CGFloat.pi)
         openCalendar()
         assertCalendarBesideEditor("wide")
+        XCTAssertTrue(calendarMonth(Date()).exists, "サイドバーが開く間に表示月がずれない")
         for round in 0..<2 {
             XCUIDevice.shared.orientation = .landscapeLeft
             sleep(3)
@@ -447,12 +458,16 @@ final class FoldCalendarUITests: DiaryUITestCase {
             sleep(3)
             capture("rotation-wide-\(round)")
             assertCalendarBesideEditor("wide-\(round)")
+            XCTAssertTrue(calendarMonth(Date()).exists, "表示月がずれない wide-\(round)")
         }
 
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         app.buttons["完了"].firstMatch.tap()
         sleep(1)
+        XCTAssertFalse(app.staticTexts["カレンダー"].exists, "シートの後ろにサイドバーが残らない")
+        XCTAssertTrue(editor.isHittable)
+        capture("rotation-tall-closed")
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
         XCTAssertFalse(app.staticTexts["カレンダー"].exists, "閉じたことも引き継ぐ")

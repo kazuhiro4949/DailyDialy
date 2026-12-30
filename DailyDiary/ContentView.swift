@@ -228,7 +228,7 @@ struct ContentView: View {
             editorScreen
                 .toolbar(removing: removedSidebarToggle)
                 .navigationBarBackButtonHidden(usesSidebar != true)
-                .background(SidebarGestureSetting(isEnabled: usesSidebar == true))
+                .background(SidebarSetting(isEnabled: usesSidebar == true))
         }
         .background {
             WindowSizeObserver(transition: screenTransition) { size in
@@ -592,8 +592,8 @@ private struct WindowSizeObserver: UIViewControllerRepresentable {
     }
 }
 
-/// シートを使う画面で、画面端のスワイプからサイドバーが出ないようにする。SwiftUIには同じ設定がない。
-private struct SidebarGestureSetting: UIViewControllerRepresentable {
+/// シートを使う画面で、サイドバーが出ないようにする。SwiftUIの設定だけでは防げない。
+private struct SidebarSetting: UIViewControllerRepresentable {
     let isEnabled: Bool
 
     func makeUIViewController(context: Context) -> Controller {
@@ -619,11 +619,32 @@ private struct SidebarGestureSetting: UIViewControllerRepresentable {
             apply()
         }
 
+        /// サイドバーが出ると日記の幅が変わるので、ここで気づける。
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            hideSidebarIfNeeded()
+        }
+
         func apply() {
-            guard let splitViewController, splitViewController.presentsWithGesture != isEnabled else {
-                return
+            // 画面端のスワイプで出ないようにする。
+            if let splitViewController, splitViewController.presentsWithGesture != isEnabled {
+                splitViewController.presentsWithGesture = isEnabled
             }
-            splitViewController.presentsWithGesture = isEnabled
+            hideSidebarIfNeeded()
+        }
+
+        /// iOS 27.3では、縦長に回すとシステムがサイドバーを隠した直後に、
+        /// columnVisibilityが.detailOnlyでもSwiftUIが出し直し、シートの後ろに残る。
+        private func hideSidebarIfNeeded() {
+            // レイアウトの途中で列を変えないよう、次の周回で隠す。
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !isEnabled, let splitViewController,
+                      !splitViewController.isCollapsed, splitViewController.displayMode != .secondaryOnly
+                else {
+                    return
+                }
+                splitViewController.hide(.primary)
+            }
         }
     }
 }

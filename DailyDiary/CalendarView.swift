@@ -17,7 +17,7 @@ struct CalendarView: UIViewRepresentable {
     let onSelect: (Date) -> Void
 
     func makeUIView(context: Context) -> UICalendarView {
-        let view = UICalendarView()
+        let view = MonthKeepingCalendarView()
         view.delegate = context.coordinator
         view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
         view.availableDateRange = DateInterval(start: .distantPast, end: maxDate)
@@ -131,6 +131,41 @@ struct CalendarView: UIViewRepresentable {
             current = next
         }
         calendarView.reloadDecorations(forDateComponents: componentsList, animated: false)
+    }
+}
+
+/// 幅が変わっても、表示中の月を保つカレンダー。
+/// iOS 27.3のUICalendarViewは、サイドバーが開く間など幅が続けて変わると、表示月が何か月も前へずれたまま戻らない。
+private final class MonthKeepingCalendarView: UICalendarView {
+    private var laidOutWidth: CGFloat = 0
+    private var monthToKeep: DateComponents?
+    private var restoration: DispatchWorkItem?
+
+    override func layoutSubviews() {
+        // スワイプや月の選択による移動は幅が変わらないので、そのまま通す。
+        if bounds.width != laidOutWidth {
+            laidOutWidth = bounds.width
+            keepMonthUntilWidthSettles()
+        }
+        super.layoutSubviews()
+    }
+
+    /// 幅が変わっている間に戻すと、またずれる。変わらなくなってから、ずれる前の月に戻す。
+    private func keepMonthUntilWidthSettles() {
+        monthToKeep = monthToKeep ?? visibleDateComponents
+        restoration?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let month = monthToKeep else {
+                return
+            }
+            monthToKeep = nil
+            let current = visibleDateComponents
+            if month.year != current.year || month.month != current.month {
+                setVisibleDateComponents(month, animated: false)
+            }
+        }
+        restoration = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
     }
 }
 
