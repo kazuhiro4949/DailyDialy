@@ -422,6 +422,46 @@ final class DiaryTextView: UITextView {
         super.scrollRectToVisible(rect, animated: animated)
     }
 
+    // MARK: 開閉時のフォーカス
+
+    /// いまの処理の中でフォーカスが外れたか
+    private var hasJustResigned = false
+    private var restoresFocusOnReturn = false
+
+    override func resignFirstResponder() -> Bool {
+        let wasFirstResponder = isFirstResponder
+        let result = super.resignFirstResponder()
+        if wasFirstResponder, result {
+            hasJustResigned = true
+            DispatchQueue.main.async { [weak self] in self?.hasJustResigned = false }
+        }
+        return result
+    }
+
+    /// Duoの開閉では、NavigationSplitViewが日記の画面をウインドウから外してすぐ付け直す。
+    /// 外れた時点でフォーカスが失われ、システムが戻さないことがあるため、付け直されたら自分で戻す。
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            guard hasJustResigned else { return }
+            restoresFocusOnReturn = true
+            // 付け直しは数十ミリ秒で終わる。後から別の理由で表示されたときはキーボードを出さない。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.restoresFocusOnReturn = false
+            }
+        } else if restoresFocusOnReturn {
+            DispatchQueue.main.async { [weak self] in self?.restoreFocus() }
+        }
+    }
+
+    private func restoreFocus() {
+        guard restoresFocusOnReturn, let window else { return }
+        restoresFocusOnReturn = false
+        // カレンダーや設定が開いたときは、その上にキーボードを出さない。
+        guard !isFirstResponder, isEditable, window.rootViewController?.presentedViewController == nil else { return }
+        becomeFirstResponder()
+    }
+
     /// 余白まで進んでいたら、本文の末尾が表示領域の下端に来る位置(短文なら先頭)まで戻す。
     func scrollBackToText() {
         guard bounds.height > 0 else { return }

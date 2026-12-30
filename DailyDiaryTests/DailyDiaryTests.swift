@@ -302,6 +302,36 @@ struct EditorResizeTests {
         }
     }
 
+    /// Duoの開閉と同じように画面から外して付け直しても、入力と選択を続けられること。
+    @Test func focusReturnsAfterReattaching() async throws {
+        try await resize(382, 400)
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: 5, length: 3)
+        container.removeFromSuperview()
+        #expect(!textView.isFirstResponder)
+        try await Task.sleep(for: .milliseconds(50))
+        window.rootViewController?.view.addSubview(container)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(textView.isFirstResponder)
+        #expect(textView.selectedRange == NSRange(location: 5, length: 3))
+    }
+
+    /// 編集を終えていたときや、時間がたってから表示されたときは、キーボードを出さないこと。
+    @Test(arguments: [true, false])
+    func focusDoesNotReturnUnexpectedly(resignsFirst: Bool) async throws {
+        try await resize(382, 400)
+        textView.becomeFirstResponder()
+        if resignsFirst {
+            textView.resignFirstResponder()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        container.removeFromSuperview()
+        try await Task.sleep(for: .milliseconds(resignsFirst ? 50 : 1300))
+        window.rootViewController?.view.addSubview(container)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!textView.isFirstResponder)
+    }
+
     @Test func switchingToShortDiaryShowsText() async throws {
         textView.contentInset.top = 82
         try await resize(382, 662)
