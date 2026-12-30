@@ -78,6 +78,62 @@ struct DiaryStorageTests {
     }
 }
 
+/// 日記リストに出す日と、プレビューのテスト。一時フォルダだけを使う。
+@MainActor
+struct DiaryListTests {
+    private let space: URL
+
+    init() throws {
+        space = FileManager.default.temporaryDirectory.appendingPathComponent("ListTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: space, withIntermediateDirectories: true)
+    }
+
+    private func write(_ text: String, to path: String) throws {
+        let url = space.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    @Test func listsWrittenDaysNewestFirst() throws {
+        try write("a", to: "2025/12/2025-12-31.txt")
+        try write("b", to: "2026/03/2026-03-05.txt")
+        try write("c", to: "2026/03/2026-03-20.txt")
+        let entries = DiaryFileManager.listAllEntries(in: space)
+        #expect(entries.map(\.url.lastPathComponent) == ["2026-03-20.txt", "2026-03-05.txt", "2025-12-31.txt"])
+        #expect(DiaryMonth.group(entries).map(\.entries.count) == [2, 1])
+        for entry in entries {
+            #expect(DiaryFileManager.listDiaryFiles(for: entry.date, in: space).map(\.lastPathComponent) == [entry.url.lastPathComponent])
+        }
+    }
+
+    @Test func skipsFilesThatCannotBeOpenedFromCalendar() throws {
+        try write("", to: "2026/03/2026-03-01.txt")
+        try write("x", to: "2026/02/2026-02-31.txt")
+        try write("x", to: "2026/03/2026-04-01.txt")
+        try write("x", to: "2026/03/2026-03-05-01.txt")
+        try write("x", to: "2026/03/2026-03-05.md")
+        try write("x", to: "2026-03-05.txt")
+        #expect(DiaryFileManager.listAllEntries(in: space).isEmpty)
+        #expect(DiaryFileManager.listAllEntries(in: space.appendingPathComponent("missing")).isEmpty)
+    }
+
+    @Test func previewSkipsBlankLines() throws {
+        try write("\n  一行目 😀 \n\n二行目\n三行目\n四行目", to: "2026/03/2026-03-05.txt")
+        let entry = try #require(DiaryFileManager.listAllEntries(in: space).first)
+        #expect(DiaryFileManager.preview(of: entry.url) == "一行目 😀\n二行目\n三行目")
+        #expect(DiaryFileManager.preview(of: space.appendingPathComponent("missing.txt")) == nil)
+    }
+
+    @Test func entryChangesWhenDiaryIsEdited() throws {
+        try write("前", to: "2026/03/2026-03-05.txt")
+        let before = try #require(DiaryFileManager.listAllEntries(in: space).first)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: before.url.path)
+        let after = try #require(DiaryFileManager.listAllEntries(in: space).first)
+        #expect(before != after)
+        #expect(before.id == after.id)
+    }
+}
+
 struct ListInsertionTests {
     @Test(arguments: ["😀", "👨‍👩‍👧", "本文😀😀"])
     func emojiBeforeCaret(text: String) {

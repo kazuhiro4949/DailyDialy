@@ -434,6 +434,8 @@ struct ContentView: View {
                 }
             }
         }
+        // 1列の画面ではカレンダー側の.inlineを引き継ぎ、本文の上の余白が詰まるため、明示する。
+        .navigationBarTitleDisplayMode(.large)
         .toolbarBackground(editorBackgroundColor, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .tint(editorTextColor)
@@ -446,6 +448,8 @@ struct ContentView: View {
             selectedDate: $diaryState.selectedDate,
             selectedFileStatus: $diaryState.selectedFileStatus,
             selectedFileURL: $diaryState.selectedFileURL,
+            openText: openDiaryText,
+            isInSidebar: usesSidebar == true,
             onSelectDate: { date in
                 diaryState.handleDateSelection(date, spaceURL: spaceManager.spaceURL, accessURL: spaceManager.scopeURL)
             },
@@ -457,6 +461,14 @@ struct ContentView: View {
             },
             onDone: onDone
         )
+    }
+
+    /// 編集画面に読み込み済みの本文。日付を変えた直後の、前の日の本文が残っている間はnil。
+    private var openDiaryText: String? {
+        guard let fileURL = diaryState.selectedFileURL, diaryState.editorStatus == fileURL.lastPathComponent else {
+            return nil
+        }
+        return diaryState.editorText
     }
 
     private var diaryCountProvider: (Date) -> Int {
@@ -646,7 +658,7 @@ private extension Color {
     }
 }
 
-private func preferredDateLocale() -> Locale {
+func preferredDateLocale() -> Locale {
     let language = Locale.preferredLanguages.first ?? ""
     if language.hasPrefix("ja") {
         return Locale(identifier: "ja_JP")
@@ -669,12 +681,15 @@ private struct CalendarScreen: View {
     @Binding var selectedDate: Date
     @Binding var selectedFileStatus: String
     @Binding var selectedFileURL: URL?
+    let openText: String?
+    let isInSidebar: Bool
     let onSelectDate: (Date) -> Void
     let diaryCountProvider: (Date) -> Int
     let onSelectToday: () -> Void
     let onSelectFolder: () -> Void
     let onFilesDeleted: () -> Void
     let onDone: () -> Void
+    @AppStorage(CalendarDisplayMode.storageKey) private var displayMode = CalendarDisplayMode.calendar
     @State private var editMode: EditMode = .inactive
     @State private var selectedFileSelection: Set<URL> = []
     @State private var refreshToken = UUID()
@@ -691,27 +706,32 @@ private struct CalendarScreen: View {
     }
 
     var body: some View {
-        List(selection: $selectedFileSelection) {
-            CalendarSectionView(
-                selectedDate: $selectedDate,
-                diaryCountProvider: diaryCountProvider,
-                isEnabled: !isEditing,
-                refreshToken: refreshToken,
-                contentKey: contentKey,
-                onSelectDate: onSelectDate
-            )
-            SpaceSectionView(
-                spaceURL: spaceURL,
-                isEnabled: !isEditing,
-                onSelectFolder: onSelectFolder
-            )
-            FileSectionView(
-                monthFiles: monthFiles,
-                isEditing: isEditing
-            )
+        VStack(spacing: 0) {
+            Picker("表示", selection: $displayMode) {
+                Text("カレンダー").tag(CalendarDisplayMode.calendar)
+                Text("リスト").tag(CalendarDisplayMode.list)
+            }
+            .pickerStyle(.segmented)
+            .disabled(isEditing)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            switch displayMode {
+            case .calendar:
+                calendarList
+            case .list:
+                DiaryListView(
+                    spaceURL: spaceURL,
+                    accessURL: accessURL,
+                    contentKey: contentKey,
+                    openText: openText,
+                    onSelect: openEntry
+                )
+            }
         }
+        .background(isInSidebar ? Color.clear : Color(.systemGroupedBackground))
         .environment(\.editMode, $editMode)
-        .navigationTitle(localizedLongDate(selectedDate))
+        .navigationTitle(displayMode == .list ? "日記" : localizedLongDate(selectedDate))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 if !isEditing {
@@ -724,10 +744,13 @@ private struct CalendarScreen: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(isEditing ? "完了" : "編集") {
-                    editMode = isEditing ? .inactive : .active
-                    if !isEditing {
-                        selectedFileSelection.removeAll()
+                // 編集で選ぶファイルの一覧は、カレンダー側にだけある。
+                if displayMode == .calendar {
+                    Button(isEditing ? "完了" : "編集") {
+                        editMode = isEditing ? .inactive : .active
+                        if !isEditing {
+                            selectedFileSelection.removeAll()
+                        }
                     }
                 }
             }
@@ -768,6 +791,36 @@ private struct CalendarScreen: View {
         }
         .onChange(of: spaceURL?.path) { _, _ in
             refreshToken = UUID()
+        }
+    }
+
+    /// リストから日記を開く。シートでは日記が隠れているので閉じ、サイドバーでは並べたままにする。
+    private func openEntry(_ date: Date) {
+        onSelectDate(date)
+        if !isInSidebar {
+            onDone()
+        }
+    }
+
+    private var calendarList: some View {
+        List(selection: $selectedFileSelection) {
+            CalendarSectionView(
+                selectedDate: $selectedDate,
+                diaryCountProvider: diaryCountProvider,
+                isEnabled: !isEditing,
+                refreshToken: refreshToken,
+                contentKey: contentKey,
+                onSelectDate: onSelectDate
+            )
+            SpaceSectionView(
+                spaceURL: spaceURL,
+                isEnabled: !isEditing,
+                onSelectFolder: onSelectFolder
+            )
+            FileSectionView(
+                monthFiles: monthFiles,
+                isEditing: isEditing
+            )
         }
     }
 

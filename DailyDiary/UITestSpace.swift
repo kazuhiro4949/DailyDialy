@@ -19,6 +19,14 @@ enum UITestSpace {
             .appendingPathComponent(SpaceManager.diarySpaceFolderName, isDirectory: true)
         guard let fileURL = DiaryFileManager.createNextDiaryFile(for: Date(), in: space) else { return nil }
         try? seed.write(to: fileURL, atomically: true, encoding: .utf8)
+        // 前回のテストで選んだ表示を引き継がない。
+        UserDefaults.standard.removeObject(forKey: CalendarDisplayMode.storageKey)
+        let pastDays = ProcessInfo.processInfo.environment["UITEST_DIARY_PAST_DAYS"] ?? ""
+        for days in pastDays.split(separator: ",").compactMap({ Int($0) }) {
+            guard let date = Calendar.current.date(byAdding: .day, value: -days, to: Date()),
+                  let url = DiaryFileManager.createNextDiaryFile(for: date, in: space) else { continue }
+            try? "\(days)日前の日記です。\n\n二行目には、少し長めの文章を書いて折り返しと省略を確かめます。\n三行目".write(to: url, atomically: true, encoding: .utf8)
+        }
         return space
     }
 }

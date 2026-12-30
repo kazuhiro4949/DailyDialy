@@ -18,10 +18,11 @@ class DiaryUITestCase: XCTestCase {
     }
 
     @MainActor
-    func launch(_ diary: String = DiaryUITestCase.longDiary, orientation: UIDeviceOrientation = .portrait, extra: Int = 0) {
+    func launch(_ diary: String = DiaryUITestCase.longDiary, orientation: UIDeviceOrientation = .portrait, extra: Int = 0, pastDays: String = "") {
         XCUIDevice.shared.orientation = orientation
         app = XCUIApplication()
         app.launchEnvironment["UITEST_DIARY_SEED"] = diary
+        app.launchEnvironment["UITEST_DIARY_PAST_DAYS"] = pastDays
         app.launchEnvironment["UITEST_EXTRA_KEYBOARD_HEIGHT"] = "\(extra)"
         // 前回のテストで選んだ日付を引き継がない
         app.launchArguments += ["-SelectedDate", "none"]
